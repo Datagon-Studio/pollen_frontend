@@ -66,8 +66,16 @@ const DETAIL_LABELS: Record<string, string> = {
   fund_name: "Fund",
   payment_reference: "Payment reference",
   account_name: "Account",
+  account_id: "Account ID",
+  phone: "Phone",
   request_note: "Note",
   reason: "Reason",
+};
+
+type DetailEntry = {
+  label: string;
+  value: string;
+  id?: string;
 };
 
 function actionLabel(action: string): string {
@@ -85,26 +93,97 @@ function statusVariant(status: AuditLog["status"]) {
   return "destructive";
 }
 
-function detailEntries(log: AuditLog): Array<[string, string]> {
+function detailString(
+  details: Record<string, unknown>,
+  ...keys: string[]
+): string | null {
+  for (const key of keys) {
+    const value = details[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function detailEntries(log: AuditLog): DetailEntry[] {
   const details = log.action_details;
   if (!details) return [];
-  const hidden = new Set(["method", "path", "status_code"]);
-  if (details.fund_name) hidden.add("fund_id");
-  if (details.member_name) hidden.add("member_id");
-  if (details.member_name && details.contributor_name === details.member_name) {
+
+  const memberId = detailString(details, "member_id", "memberId");
+  const memberName = detailString(details, "member_name", "memberName", "full_name", "fullName");
+  const accountId = detailString(details, "account_id", "accountId") || log.account_id;
+  const accountName = detailString(details, "account_name", "accountName");
+  const fundId = detailString(details, "fund_id", "fundId");
+  const fundName = detailString(details, "fund_name", "fundName");
+
+  const hidden = new Set([
+    "method",
+    "path",
+    "status_code",
+    "member_id",
+    "memberId",
+    "member_name",
+    "memberName",
+    "full_name",
+    "fullName",
+    "account_id",
+    "accountId",
+    "account_name",
+    "accountName",
+    "fund_id",
+    "fundId",
+    "fund_name",
+    "fundName",
+  ]);
+  if (memberName && details.contributor_name === memberName) {
     hidden.add("contributor_name");
   }
-  return Object.entries(details)
-    .filter(([key, value]) => !hidden.has(key) && value != null && value !== "")
-    .map(([key, value]) => {
-      const label = DETAIL_LABELS[key] || key.replace(/_/g, " ");
-      const text = typeof value === "number" && key === "amount" ? `GHS ${value}` : String(value);
-      return [label, text] as [string, string];
+
+  const entries: DetailEntry[] = [];
+  if (memberId || memberName) {
+    entries.push({
+      label: "Member",
+      value: memberName || "Unknown member",
+      id: memberId || undefined,
     });
+  }
+  if (accountId || accountName) {
+    entries.push({
+      label: "Account",
+      value: accountName || "Unnamed account",
+      id: accountId || undefined,
+    });
+  }
+  if (fundId || fundName) {
+    entries.push({
+      label: "Fund",
+      value: fundName || "Unnamed fund",
+      id: fundId || undefined,
+    });
+  }
+
+  for (const [key, value] of Object.entries(details)) {
+    if (hidden.has(key) || value == null || value === "") continue;
+    const label = DETAIL_LABELS[key] || key.replace(/_/g, " ");
+    const text =
+      typeof value === "number" && key === "amount" ? `GHS ${value}` : String(value);
+    entries.push({ label, value: text });
+  }
+
+  return entries;
 }
 
 function actorLabel(log: AuditLog): string {
-  return log.actor_name?.trim() || log.actor_email || "System";
+  return log.actor_name?.trim() || log.actor_email || "No signed-in user";
+}
+
+function actorSubtitle(log: AuditLog): string | null {
+  if (log.actor_email && log.actor_name) return log.actor_email;
+  if (!log.user_id) {
+    return log.actor_name?.trim()
+      ? "Public request (not signed in)"
+      : "Public or automated request";
+  }
+  return null;
 }
 
 export default function ActivityPage() {
@@ -152,7 +231,11 @@ export default function ActivityPage() {
         log.entity_id,
         log.error_message,
         log.ip_address || "",
-        ...detailEntries(log).flat(),
+        ...detailEntries(log).flatMap((detail) => [
+          detail.label,
+          detail.value,
+          detail.id || "",
+        ]),
       ]
         .filter(Boolean)
         .join(" ")
@@ -194,7 +277,7 @@ export default function ActivityPage() {
             <SelectItem value="EXPENSE">Expenses</SelectItem>
             <SelectItem value="ACCOUNT">Account</SelectItem>
             <SelectItem value="AUTH">Sign-in</SelectItem>
-            <SelectItem value="SYSTEM">System</SelectItem>
+            <SelectItem value="SYSTEM">Platform</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -251,9 +334,9 @@ export default function ActivityPage() {
                         </TableCell>
                         <TableCell>
                           <p className="font-medium text-foreground">{actorLabel(log)}</p>
-                          {log.actor_email && log.actor_name && (
-                            <p className="text-xs text-muted-foreground">{log.actor_email}</p>
-                          )}
+                          {actorSubtitle(log) ? (
+                            <p className="text-xs text-muted-foreground">{actorSubtitle(log)}</p>
+                          ) : null}
                         </TableCell>
                         <TableCell className="font-medium">{actionLabel(log.action_type)}</TableCell>
                         <TableCell>
@@ -296,10 +379,22 @@ export default function ActivityPage() {
                                   </dd>
                                 </div>
                               )}
-                              {details.map(([label, value]) => (
-                                <div key={label}>
-                                  <dt className="text-xs uppercase tracking-wide text-muted-foreground">{label}</dt>
-                                  <dd className="text-sm break-all">{value}</dd>
+                              {details.map((detail) => (
+                                <div key={`${detail.label}-${detail.id || detail.value}`}>
+                                  <dt className="text-xs uppercase tracking-wide text-muted-foreground">
+                                    {detail.label}
+                                  </dt>
+                                  <dd className="text-sm break-all">
+                                    {detail.value}
+                                    {detail.id ? (
+                                      <span
+                                        className="block font-mono text-xs text-muted-foreground mt-0.5"
+                                        title={detail.id}
+                                      >
+                                        {detail.id}
+                                      </span>
+                                    ) : null}
+                                  </dd>
                                 </div>
                               ))}
                               {log.error_message && (

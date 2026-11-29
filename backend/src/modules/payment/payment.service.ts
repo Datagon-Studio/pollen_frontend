@@ -199,7 +199,13 @@ export const paymentService = {
           reference,
           accountId: input.account_id,
           fundId: input.fund_id,
+          fundName,
           amount: contributionAmount,
+          memberId: input.member_id || null,
+          memberName: contributorName,
+          contributorName,
+          email: input.email,
+          phone: input.phone || null,
           ipAddress: input.requestContext?.ipAddress,
           userAgent: input.requestContext?.userAgent,
         });
@@ -411,6 +417,10 @@ export const paymentService = {
         await auditService.logPaymentFailed({
           reference,
           accountId: payment?.account_id ?? null,
+          fundId: payment?.fund_id ?? null,
+          memberId: payment?.member_id ?? null,
+          memberName: payment?.contributor_name ?? null,
+          contributorName: payment?.contributor_name ?? null,
           source: 'webhook',
           error: failMessage,
         });
