@@ -37,10 +37,28 @@ export const auditRepository = {
       return [] as AuditLog[];
     });
 
-    if (options?.limit && options.limit > 0) {
-      return rows.slice(0, options.limit);
-    }
-
-    return rows;
+    const limited = options?.limit && options.limit > 0 ? rows.slice(0, options.limit) : rows;
+    return attachActors(limited);
   },
 };
+
+async function attachActors(logs: AuditLog[]): Promise<AuditLog[]> {
+  const ids = [...new Set(logs.map((log) => log.user_id).filter((id): id is string => Boolean(id)))];
+  if (ids.length === 0) return logs;
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('user_id, email, full_name')
+    .in('user_id', ids);
+  if (error || !data) return logs;
+
+  const actors = new Map(data.map((user) => [user.user_id, user]));
+  return logs.map((log) => {
+    const actor = log.user_id ? actors.get(log.user_id) : undefined;
+    return {
+      ...log,
+      actor_name: actor?.full_name ?? null,
+      actor_email: actor?.email ?? null,
+    };
+  });
+}

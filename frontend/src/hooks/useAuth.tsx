@@ -32,6 +32,8 @@ export function useAuth() {
 
   const handleLogout = useCallback(async () => {
     try {
+      const { reportAccessEvent } = await import("@/lib/access-events");
+      await reportAccessEvent("logout", { portal: "client" });
       const { error } = await supabase.auth.signOut();
       if (error) {
         console.error('Logout error:', error);

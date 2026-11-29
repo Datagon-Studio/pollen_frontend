@@ -197,7 +197,7 @@ export default function ResetPassword() {
           <CardTitle>Set Password</CardTitle>
           <CardDescription>
             {canSetPassword
-              ? "Choose a password for your collector account"
+              ? "Choose a password, then sign in"
               : hasInviteToken
                 ? "Confirm below to continue setting your password"
                 : "Open the password setup link from your email to continue"}

@@ -4,6 +4,7 @@ import { contributionRepository } from '../contribution/contribution.repository.
 import { accountKYCService } from '../account/account-kyc.service.js';
 import { accountRepository } from '../account/account.repository.js';
 import { memberSuspensionService } from '../member/member-suspension.service.js';
+import { clientAccessService, defaultPagesForRole, displayRole } from './client-access.service.js';
 import type { AccountKYC } from '../account/account-kyc.entity.js';
 
 export interface AdminMemberSummary {
@@ -109,6 +110,7 @@ export interface AccountStaffMember {
   full_name: string | null;
   phone_number: string | null;
   account_role: string;
+  pages: string[];
   linked_at: string;
 }
 
@@ -573,13 +575,14 @@ export const adminCatalogService = {
         )
       `)
       .eq('account_id', accountId)
-      .in('role', ['admin', 'officer'])
+      .in('role', ['admin', 'officer', 'collector'])
       // Oldest link first: the account's first admin is its creator (there is no
       // owner column — the signup trigger links the creator as the initial admin).
       .order('created_at', { ascending: true });
 
     if (error) throw new Error(error.message);
 
+    const savedAccess = await clientAccessService.mapForAccount(accountId);
     const managers: AccountStaffMember[] = [];
     const officers: AccountStaffMember[] = [];
 
@@ -602,17 +605,20 @@ export const adminCatalogService = {
       const user = Array.isArray(users) ? users[0] : users;
       if (!user) continue;
 
+      const saved = savedAccess.get(user.user_id);
+      const role = displayRole(row.role as string, saved);
       const member: AccountStaffMember = {
         user_id: user.user_id,
         email: user.email,
         full_name: user.full_name,
         phone_number: user.phone_number,
-        account_role: row.role as string,
+        account_role: role,
+        pages: saved?.pages ?? defaultPagesForRole(role),
         linked_at: row.created_at as string,
       };
 
-      if (row.role === 'admin') managers.push(member);
-      else if (row.role === 'officer') officers.push(member);
+      if (role === 'admin') managers.push(member);
+      else officers.push(member);
     }
 
     return { managers, officers };

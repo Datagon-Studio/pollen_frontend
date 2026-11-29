@@ -24,6 +24,11 @@ import { staffService, StaffInviteError } from './staff.service.js';
 import type { StaffRole } from '../../shared/middleware/staff.middleware.js';
 import { feeService } from '../payment/fee.service.js';
 import { memberSuspensionService } from '../member/member-suspension.service.js';
+import {
+  clientAccessService,
+  isClientRole,
+  normalizePages,
+} from './client-access.service.js';
 
 export const adminRoutes = Router();
 
@@ -110,6 +115,56 @@ adminRoutes.get('/accounts/:accountId/team', async (req: Request, res: Response)
   }
 });
 
+/** POST /api/v1/admin/accounts/:accountId/team — add a person to the client account */
+adminRoutes.post('/accounts/:accountId/team', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const role = typeof req.body?.role === 'string' ? req.body.role : '';
+    if (!fullName || !email || !email.includes('@')) {
+      res.status(400).json({ success: false, error: 'Name and a valid email are required' });
+      return;
+    }
+    if (!isClientRole(role)) {
+      res.status(400).json({ success: false, error: 'Choose admin, officer, or collector' });
+      return;
+    }
+    const account = await accountRepository.findByAccountId(req.params.accountId);
+    if (!account) {
+      res.status(404).json({ success: false, error: 'Account not found' });
+      return;
+    }
+    const pages = normalizePages(req.body?.pages, role);
+    const data = await clientAccessService.addPerson({
+      accountId: req.params.accountId,
+      fullName,
+      email,
+      role,
+      pages,
+      updatedBy: admin.user_id,
+      origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined,
+    });
+    await auditService.log({
+      actionType: 'client_person_added',
+      actionCategory: 'ACCOUNT',
+      userId: admin.user_id,
+      accountId: req.params.accountId,
+      entityType: 'user',
+      entityId: data.user_id,
+      actionDetails: { email, role, pages },
+    });
+    res.status(200).json({
+      success: true,
+      data,
+      message: 'They will get an email to set a password.',
+    });
+  } catch (error) {
+    handleStaffError(error, res);
+  }
+});
+
 /** GET /api/v1/admin/accounts/:accountId/kyc */
 adminRoutes.get('/accounts/:accountId/kyc', async (req: Request, res: Response) => {
   try {
@@ -142,11 +197,11 @@ adminRoutes.get('/accounts/:accountId', async (req: Request, res: Response) => {
   }
 });
 
-/** GET /api/v1/admin/audit-logs — platform or account-scoped */
+/** GET /api/v1/admin/audit-logs — platform-wide; system admin only */
 adminRoutes.get('/audit-logs', async (req: Request, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
-    await assertStaffUser(authReq.user?.id);
+    await assertPlatformAdmin(authReq.user?.id);
     const parsedLimit = parseInt(req.query.limit as string, 10);
     const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : undefined;
     const category =

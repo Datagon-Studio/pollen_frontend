@@ -18,6 +18,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { BrandSymbol } from "@/components/ui/brand";
 import { accountApi } from "@/services/account.api";
+import { reportAccessEvent } from "@/lib/access-events";
 
 const LOGIN_ERROR_KEY = "pollean.loginError";
 
@@ -86,6 +87,7 @@ export default function SignIn() {
         });
 
       if (signInError) {
+        void reportAccessEvent("login_failed", { email, portal: "client" });
         setError(loginDetailsError(signInError.message || "Wrong login details."));
         setLoading(false);
         return;
@@ -96,6 +98,7 @@ export default function SignIn() {
           await accountApi.getMyAccount();
         } catch (accountError) {
           await supabase.auth.signOut();
+          void reportAccessEvent("login_failed", { email, portal: "client" });
           setError(
             accountError instanceof Error
               ? accountError.message
@@ -104,6 +107,7 @@ export default function SignIn() {
           setLoading(false);
           return;
         }
+        void reportAccessEvent("login", { email, portal: "client" });
         navigate("/");
       }
     } catch (err) {

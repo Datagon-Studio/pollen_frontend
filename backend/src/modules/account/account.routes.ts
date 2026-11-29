@@ -73,6 +73,16 @@ accountRoutes.put('/me', async (req, res) => {
   await accountController.updateMyAccount(req, res);
 });
 
+// GET /api/v1/accounts/me/people - People who can sign in to this account
+accountRoutes.get('/me/people', async (req, res) => {
+  await accountController.listMyPeople(req, res);
+});
+
+// POST /api/v1/accounts/me/people - Add an admin, officer, or collector
+accountRoutes.post('/me/people', async (req, res) => {
+  await accountController.addMyPerson(req, res);
+});
+
 // GET /api/v1/accounts/me/kyc - Get current user's account KYC
 accountRoutes.get('/me/kyc', async (req, res) => {
   await accountController.getMyAccountKYC(req, res);

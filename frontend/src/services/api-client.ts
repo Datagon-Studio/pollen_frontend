@@ -76,7 +76,7 @@ export async function request<T>(
       console.error('Non-JSON response:', text);
       return {
         success: false,
-        error: `Server returned non-JSON response: ${response.status} ${response.statusText}`,
+        error: "We could not reach the server. Try again in a moment.",
       };
     }
     
@@ -126,7 +126,7 @@ export async function request<T>(
       });
       return {
         success: false,
-        error: data.error || data.message || `HTTP error! status: ${response.status}`,
+        error: data.error || data.message || "Something went wrong. Try again.",
       };
     }
     
@@ -139,7 +139,7 @@ export async function request<T>(
     });
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Network error - backend may be down',
+      error: "We could not reach the server. Try again in a moment.",
     };
   }
 }

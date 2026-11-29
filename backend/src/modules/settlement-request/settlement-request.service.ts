@@ -36,18 +36,17 @@ const NEXT_STATUS: Record<SettlementRequestStatus, SettlementRequestStatus[]> = 
   disbursed: [],
 };
 
-async function adminAccountIds(userId: string): Promise<string[]> {
+async function linkedAccountIds(userId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('user_accounts')
-    .select('account_id, role')
-    .eq('user_id', userId)
-    .eq('role', 'admin');
+    .select('account_id')
+    .eq('user_id', userId);
 
   if (error) throw new Error(error.message);
   return (data || []).map((row) => row.account_id);
 }
 
-async function assertAccountManager(userId: string, accountId: string): Promise<void> {
+async function assertAccountMember(userId: string, accountId: string): Promise<void> {
   const { data, error } = await supabase
     .from('user_accounts')
     .select('role')
@@ -56,11 +55,8 @@ async function assertAccountManager(userId: string, accountId: string): Promise<
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!data || data.role !== 'admin') {
-    throw new SettlementRequestError(
-      'Only a group manager can manage settlement requests for this account',
-      403
-    );
+  if (!data) {
+    throw new SettlementRequestError('You are not part of this account.', 403);
   }
 }
 
@@ -231,13 +227,13 @@ async function notifyCreated(view: SettlementRequestView): Promise<void> {
 
 export const settlementRequestService = {
   async listForManager(userId: string): Promise<SettlementRequestView[]> {
-    const accountIds = await adminAccountIds(userId);
+    const accountIds = await linkedAccountIds(userId);
     const rows = await settlementRequestRepository.list({ accountIds });
     return hydrate(rows);
   },
 
   async getContext(userId: string, accountId: string) {
-    await assertAccountManager(userId, accountId);
+    await assertAccountMember(userId, accountId);
     const destination = await settlementRepository.findActiveByAccountId(accountId);
     return { destination };
   },
@@ -254,7 +250,7 @@ export const settlementRequestService = {
       throw new SettlementRequestError('Amount must be greater than zero');
     }
 
-    await assertAccountManager(userId, input.account_id);
+    await assertAccountMember(userId, input.account_id);
 
     const fund = await fundRepository.findById(input.fund_id);
     if (!fund || fund.account_id !== input.account_id) {

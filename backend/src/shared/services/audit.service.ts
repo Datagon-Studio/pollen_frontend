@@ -39,6 +39,8 @@ export interface AuditLog {
   status: ActionStatus;
   error_message: string | null;
   created_at: string;
+  actor_name?: string | null;
+  actor_email?: string | null;
 }
 
 class AuditService {
@@ -501,9 +503,22 @@ class AuditService {
    * Extract IP address and user agent from Express request
    */
   extractRequestInfo(req: any): { ipAddress?: string; userAgent?: string } {
+    const forwarded = req.headers?.['x-forwarded-for'];
+    const forwardedIp =
+      typeof forwarded === 'string'
+        ? forwarded.split(',')[0]?.trim()
+        : Array.isArray(forwarded)
+          ? String(forwarded[0] || '').split(',')[0]?.trim()
+          : undefined;
     return {
-      ipAddress: req.ip || req.connection?.remoteAddress || req.headers['x-forwarded-for']?.split(',')[0] || undefined,
-      userAgent: req.headers['user-agent'] || undefined,
+      ipAddress:
+        forwardedIp ||
+        req.headers?.['x-real-ip'] ||
+        req.ip ||
+        req.socket?.remoteAddress ||
+        req.connection?.remoteAddress ||
+        undefined,
+      userAgent: req.headers?.['user-agent'] || undefined,
     };
   }
 }

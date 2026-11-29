@@ -44,8 +44,6 @@ export function usePageSizeChoice(): PageSizeChoice {
   return choice;
 }
 
-export const DEFAULT_PAGE_SIZE = 10;
-
 export function usePagination<T>(
   items: T[],
   _pageSize?: number,
