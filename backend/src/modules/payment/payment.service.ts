@@ -397,15 +397,17 @@ export const paymentService = {
         }
 
         const payment = await paymentRepository.findByReference(reference);
-        const paystackStatus = String(data?.status || event).toLowerCase();
+        const paystackStatus = String(data?.status || 'failed').toLowerCase();
+        const ourStatus =
+          paystackStatus === 'abandoned' ? 'abandoned' : 'failed';
         const failMessage =
           (typeof data?.gateway_response === 'string' && data.gateway_response) ||
           (typeof data?.message === 'string' && data.message) ||
-          `Paystack event: ${event}`;
+          `Paystack event: ${event} (${paystackStatus})`;
 
         if (payment && payment.status !== 'successful') {
           await paymentRepository.update(payment.payment_id, {
-            status: 'failed',
+            status: ourStatus,
             paystack_status: paystackStatus,
             last_error: failMessage,
             webhook_received_at: payment.webhook_received_at || new Date().toISOString(),

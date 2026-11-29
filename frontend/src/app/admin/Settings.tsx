@@ -324,11 +324,6 @@ export default function Settings() {
           description: "No active banks were returned from Paystack.",
           variant: "destructive",
         });
-      } else {
-        toast({
-          title: "Banks Loaded",
-          description: `Loaded ${activeBanks.length} banks successfully.`,
-        });
       }
 
       return activeBanks;
