@@ -318,11 +318,12 @@ export const paymentService = {
         };
       }
 
-      const event = payload.event;
+      const event = String(payload.event || '');
       const data = payload.data;
+      const reference = data?.reference ? String(data.reference) : '';
 
+      // Success: record contribution immediately — payer does not need to return to the app.
       if (event === 'charge.success') {
-        const reference = data?.reference;
         if (!reference) {
           return { success: false, error: 'Webhook missing transaction reference', retryable: true };
         }
@@ -349,6 +350,42 @@ export const paymentService = {
             `[Webhook] ✓ Contribution recorded for reference ${reference}: ${result.contributionId}`
           );
         }
+      }
+
+      // Failed / abandoned charges: audit + mark payment row (no contribution).
+      if (
+        event === 'charge.failed' ||
+        event === 'charge.error' ||
+        event === 'paymentrequest.failed'
+      ) {
+        if (!reference) {
+          return { success: true };
+        }
+
+        const payment = await paymentRepository.findByReference(reference);
+        const paystackStatus = String(data?.status || event).toLowerCase();
+        const failMessage =
+          (typeof data?.gateway_response === 'string' && data.gateway_response) ||
+          (typeof data?.message === 'string' && data.message) ||
+          `Paystack event: ${event}`;
+
+        if (payment && payment.status !== 'successful') {
+          await paymentRepository.update(payment.payment_id, {
+            status: 'failed',
+            paystack_status: paystackStatus,
+            last_error: failMessage,
+            webhook_received_at: payment.webhook_received_at || new Date().toISOString(),
+            last_verified_at: new Date().toISOString(),
+            verification_attempts: payment.verification_attempts + 1,
+          });
+        }
+
+        await auditService.logPaymentFailed({
+          reference,
+          accountId: payment?.account_id ?? null,
+          source: 'webhook',
+          error: failMessage,
+        });
       }
 
       return {

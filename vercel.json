@@ -28,7 +28,7 @@
   "crons": [
     {
       "path": "/api/v1/payments/reconcile",
-      "schedule": "0 0 * * *"
+      "schedule": "*/5 * * * *"
     }
   ],
   "rewrites": [
