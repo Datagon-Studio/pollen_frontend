@@ -913,7 +913,7 @@ function FooterSection() {
               style={{ height: 28, width: 'auto', display: 'block' }}
             />
             <img
-              src="/logos/datagon-wordmark.png"
+              src="/logos/datagon-symbol-white.png"
               alt="Datagon"
               style={{ height: 28, width: 'auto', display: 'block' }}
             />

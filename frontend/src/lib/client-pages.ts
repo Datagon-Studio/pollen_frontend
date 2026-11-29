@@ -7,7 +7,6 @@ export const CLIENT_PAGES = [
   { id: "settlements", href: "/settlements", label: "Settlements" },
   { id: "public-settings", href: "/public-settings", label: "Public settings" },
   { id: "reports", href: "/reports", label: "Reports" },
-  { id: "activity", href: "/activity", label: "Activity" },
   { id: "settings", href: "/settings", label: "Settings" },
 ] as const;
 
@@ -24,10 +23,9 @@ export function defaultPagesForRole(role: string | null): ClientPageId[] {
       "expenses",
       "settlements",
       "reports",
-      "activity",
     ];
   }
-  if (role === "collector" || role === "officer") {
+  if (role === "collector") {
     return ["dashboard", "members", "contributions", "expenses"];
   }
   return CLIENT_PAGES.map((page) => page.id);

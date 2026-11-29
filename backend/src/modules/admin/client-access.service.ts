@@ -16,7 +16,6 @@ export const CLIENT_PAGES = [
   { id: 'settlements', label: 'Settlements' },
   { id: 'public-settings', label: 'Public settings' },
   { id: 'reports', label: 'Reports' },
-  { id: 'activity', label: 'Activity' },
   { id: 'settings', label: 'Settings' },
 ] as const;
 
@@ -49,7 +48,6 @@ export function defaultPagesForRole(role: ClientRole): ClientPageId[] {
       'expenses',
       'settlements',
       'reports',
-      'activity',
     ];
   }
   return ['dashboard', 'members', 'contributions', 'expenses'];
