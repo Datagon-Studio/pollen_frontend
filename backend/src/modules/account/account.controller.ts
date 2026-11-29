@@ -18,6 +18,14 @@ import {
   assertComplianceStaff,
   handleStaffError,
 } from '../../shared/middleware/staff.middleware.js';
+import { LoginAccessError } from '../../shared/login-access.js';
+import { userRepository } from '../user/user.repository.js';
+import { adminCatalogService } from '../admin/admin-catalog.service.js';
+import {
+  clientAccessService,
+  isClientRole,
+  normalizePages,
+} from '../admin/client-access.service.js';
 
 export class AccountController {
   /**
@@ -39,27 +47,106 @@ export class AccountController {
 
       const preferredAccountId =
         typeof req.query.accountId === 'string' ? req.query.accountId : null;
-      const account = await accountService.getUserAccount(userId, preferredAccountId);
-
-      if (!account) {
-        res.status(404).json({
-          success: false,
-          error: 'Account not found',
-        });
-        return;
-      }
+      const account = await accountService.resolveForSession(userId, preferredAccountId);
 
       res.status(200).json({
         success: true,
         data: account,
       });
     } catch (error) {
+      if (error instanceof LoginAccessError) {
+        res.status(error.statusCode).json({
+          success: false,
+          error: error.message,
+          code: error.code,
+        });
+        return;
+      }
       const message = error instanceof Error ? error.message : 'Failed to fetch account';
       res.status(500).json({
         success: false,
         error: message,
       });
     }
+  }
+
+  /**
+   * GET /api/v1/accounts/me/people
+   * People who can sign in to this client account.
+   */
+  async listMyPeople(req: Request, res: Response): Promise<void> {
+    try {
+      const account = await this.requireAccountAdmin(req, res);
+      if (!account) return;
+      const team = await adminCatalogService.getAccountTeam(account.account_id);
+      res.status(200).json({
+        success: true,
+        data: [...team.managers, ...team.officers],
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to load people';
+      res.status(500).json({ success: false, error: message });
+    }
+  }
+
+  /**
+   * POST /api/v1/accounts/me/people
+   * Add an admin, officer, or collector to this client account.
+   */
+  async addMyPerson(req: Request, res: Response): Promise<void> {
+    try {
+      const account = await this.requireAccountAdmin(req, res);
+      if (!account) return;
+
+      const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+      const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+      const role = typeof req.body?.role === 'string' ? req.body.role : '';
+      if (!fullName || !email || !email.includes('@')) {
+        res.status(400).json({ success: false, error: 'Name and a valid email are required' });
+        return;
+      }
+      if (!isClientRole(role)) {
+        res.status(400).json({ success: false, error: 'Choose admin, officer, or collector' });
+        return;
+      }
+
+      const authReq = req as AuthenticatedRequest;
+      const data = await clientAccessService.addPerson({
+        accountId: account.account_id,
+        fullName,
+        email,
+        role,
+        pages: normalizePages(req.body?.pages, role),
+        updatedBy: authReq.user?.id,
+        origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined,
+      });
+      res.status(200).json({
+        success: true,
+        data,
+        message: data.updated
+          ? 'Saved.'
+          : 'They will get an email to set a password.',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to add this person';
+      res.status(500).json({ success: false, error: message });
+    }
+  }
+
+  private async requireAccountAdmin(req: Request, res: Response) {
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user?.id;
+    if (!userId) {
+      res.status(401).json({ success: false, error: 'Unauthorized' });
+      return null;
+    }
+    const account = await accountService.resolveForSession(userId);
+    const link = await userRepository.getAccountRole(userId, account.account_id);
+    if (link?.role !== 'admin') {
+      res.status(403).json({ success: false, error: 'Only an account admin can manage people' });
+      return null;
+    }
+    return account;
   }
 
   /**

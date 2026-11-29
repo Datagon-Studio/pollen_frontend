@@ -12,7 +12,8 @@ export interface UserProfile {
 
 export interface AccountRole {
   account_id: string;
-  role: 'admin' | 'officer' | 'viewer';
+  role: 'admin' | 'officer' | 'collector' | 'viewer';
+  pages?: string[];
 }
 
 export interface UpdateUserProfileInput {

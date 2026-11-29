@@ -118,16 +118,19 @@ export function SettlementRequestModal({
     };
   }, [fundId, open, toast]);
 
-  const reset = () => {
+  const resetForm = () => {
     setFundId("");
     setAmount("");
     setNote("");
-    setDestination(null);
     setAvailability(null);
   };
 
+  useEffect(() => {
+    if (!open) return;
+    resetForm();
+  }, [open, accountId]);
+
   const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen) reset();
     onOpenChange(nextOpen);
   };
 
@@ -171,7 +174,6 @@ export function SettlementRequestModal({
         title: "Settlement request submitted",
         description: "Pollean admins can now review the request.",
       });
-      reset();
       onOpenChange(false);
       onSuccess();
     } catch (error) {
@@ -214,7 +216,10 @@ export function SettlementRequestModal({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="request-amount">Requested amount</Label>
+            <Label htmlFor="request-amount">Request Amount</Label>
+            {fundId && loadingAvailability && (
+              <p className="text-sm text-muted-foreground">Calculating available balance...</p>
+            )}
             <CurrencyInput
               id="request-amount"
               currencyCode={currencyCode}
@@ -227,15 +232,12 @@ export function SettlementRequestModal({
             />
           </div>
 
-          {fundId && (
+          {fundId && !loadingAvailability && (
             <SettlementAvailabilitySummary
               availability={availability}
-              loading={loadingAvailability}
+              loading={false}
               currencyCode={currencyCode}
               requestedAmount={Number(amount) || 0}
-              onUseMax={() =>
-                availability && setAmount(availability.availableAmount.toFixed(2))
-              }
             />
           )}
 

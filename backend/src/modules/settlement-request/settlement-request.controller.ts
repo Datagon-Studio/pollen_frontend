@@ -18,7 +18,7 @@ function handleError(error: unknown, res: Response) {
   return sendError(res, message);
 }
 
-/** GET /api/v1/settlement-requests — requests for accounts this user manages */
+/** GET /api/v1/settlement-requests — requests for accounts this user belongs to */
 settlementRequestRoutes.get('/', async (req: Request, res: Response) => {
   try {
     const userId = (req as AuthenticatedRequest).user?.id;
@@ -42,7 +42,7 @@ settlementRequestRoutes.get('/context/:accountId', async (req: Request, res: Res
   }
 });
 
-/** POST /api/v1/settlement-requests — group manager creates a request */
+/** POST /api/v1/settlement-requests — someone on the account creates a request */
 settlementRequestRoutes.post('/', async (req: Request, res: Response) => {
   try {
     const userId = (req as AuthenticatedRequest).user?.id;

@@ -15,6 +15,16 @@ export interface UpdateAccountInput {
   account_logo?: string | null;
 }
 
+export interface AccountPerson {
+  user_id: string;
+  email: string;
+  full_name: string | null;
+  phone_number: string | null;
+  account_role: string;
+  pages?: string[];
+  linked_at: string;
+}
+
 export const accountApi = {
   /**
    * Get current user's account
@@ -36,6 +46,30 @@ export const accountApi = {
   /**
    * Update current user's account (only account_name, account_logo, and expenses_tab_visible)
    */
+  async listPeople(): Promise<AccountPerson[]> {
+    const response = await request<AccountPerson[]>('/accounts/me/people', { method: 'GET' });
+    if (!response.success || !response.data) {
+      throw new Error(response.error || 'Failed to load people');
+    }
+    return response.data;
+  },
+
+  async addPerson(input: {
+    fullName: string;
+    email: string;
+    role: 'admin' | 'officer' | 'collector';
+    pages: string[];
+  }): Promise<string> {
+    const response = await request('/accounts/me/people', {
+      method: 'POST',
+      body: JSON.stringify({ ...input, origin: window.location.origin }),
+    });
+    if (!response.success) {
+      throw new Error(response.error || 'Failed to save this role');
+    }
+    return response.message || 'Role saved';
+  },
+
   async updateMyAccount(input: UpdateAccountInput): Promise<Account> {
     const response = await request<Account>('/accounts/me', {
       method: 'PUT',

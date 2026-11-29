@@ -25,6 +25,12 @@ import type { StaffRole } from '../../shared/middleware/staff.middleware.js';
 import { feeService } from '../payment/fee.service.js';
 import { paymentService } from '../payment/payment.service.js';
 import type { PaymentStatus } from '../payment/payment.entity.js';
+import { memberSuspensionService } from '../member/member-suspension.service.js';
+import {
+  clientAccessService,
+  isClientRole,
+  normalizePages,
+} from './client-access.service.js';
 
 export const adminRoutes = Router();
 
@@ -111,6 +117,56 @@ adminRoutes.get('/accounts/:accountId/team', async (req: Request, res: Response)
   }
 });
 
+/** POST /api/v1/admin/accounts/:accountId/team — add a person to the client account */
+adminRoutes.post('/accounts/:accountId/team', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const fullName = typeof req.body?.fullName === 'string' ? req.body.fullName.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim() : '';
+    const role = typeof req.body?.role === 'string' ? req.body.role : '';
+    if (!fullName || !email || !email.includes('@')) {
+      res.status(400).json({ success: false, error: 'Name and a valid email are required' });
+      return;
+    }
+    if (!isClientRole(role)) {
+      res.status(400).json({ success: false, error: 'Choose admin, officer, or collector' });
+      return;
+    }
+    const account = await accountRepository.findByAccountId(req.params.accountId);
+    if (!account) {
+      res.status(404).json({ success: false, error: 'Account not found' });
+      return;
+    }
+    const pages = normalizePages(req.body?.pages, role);
+    const data = await clientAccessService.addPerson({
+      accountId: req.params.accountId,
+      fullName,
+      email,
+      role,
+      pages,
+      updatedBy: admin.user_id,
+      origin: typeof req.body?.origin === 'string' ? req.body.origin : undefined,
+    });
+    await auditService.log({
+      actionType: 'client_person_added',
+      actionCategory: 'ACCOUNT',
+      userId: admin.user_id,
+      accountId: req.params.accountId,
+      entityType: 'user',
+      entityId: data.user_id,
+      actionDetails: { email, role, pages },
+    });
+    res.status(200).json({
+      success: true,
+      data,
+      message: 'They will get an email to set a password.',
+    });
+  } catch (error) {
+    handleStaffError(error, res);
+  }
+});
+
 /** GET /api/v1/admin/accounts/:accountId/kyc */
 adminRoutes.get('/accounts/:accountId/kyc', async (req: Request, res: Response) => {
   try {
@@ -143,12 +199,13 @@ adminRoutes.get('/accounts/:accountId', async (req: Request, res: Response) => {
   }
 });
 
-/** GET /api/v1/admin/audit-logs — platform or account-scoped */
+/** GET /api/v1/admin/audit-logs — platform-wide; system admin only */
 adminRoutes.get('/audit-logs', async (req: Request, res: Response) => {
   try {
     const authReq = req as AuthenticatedRequest;
-    await assertStaffUser(authReq.user?.id);
-    const limit = parseInt(req.query.limit as string, 10) || 50;
+    await assertPlatformAdmin(authReq.user?.id);
+    const parsedLimit = parseInt(req.query.limit as string, 10);
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : undefined;
     const category =
       typeof req.query.category === 'string' ? req.query.category : undefined;
     const accountId =
@@ -405,6 +462,145 @@ adminRoutes.post('/accounts/:accountId/reactivate', async (req: Request, res: Re
     handleStaffError(error, res);
   }
 });
+
+/** POST /api/v1/admin/accounts/:accountId/suspend */
+adminRoutes.post('/accounts/:accountId/suspend', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const reason = readReason(req, res);
+    if (!reason) return;
+
+    const existing = await accountRepository.findByAccountId(req.params.accountId);
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Account not found' });
+      return;
+    }
+
+    const account = await accountRepository.update(req.params.accountId, {
+      status: AccountStatus.SUSPENDED,
+    });
+    await auditService.log({
+      actionType: 'account_suspended',
+      actionCategory: 'ACCOUNT',
+      userId: admin.user_id,
+      accountId: req.params.accountId,
+      entityType: 'account',
+      entityId: req.params.accountId,
+      actionDetails: { reason },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: account,
+      message: 'Account suspended',
+    });
+  } catch (error) {
+    handleStaffError(error, res);
+  }
+});
+
+/** POST /api/v1/admin/accounts/:accountId/unsuspend */
+adminRoutes.post('/accounts/:accountId/unsuspend', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const reason = readReason(req, res);
+    if (!reason) return;
+
+    const existing = await accountRepository.findByAccountId(req.params.accountId);
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Account not found' });
+      return;
+    }
+
+    const account = await accountRepository.update(req.params.accountId, {
+      status: AccountStatus.ACTIVE,
+    });
+    await auditService.log({
+      actionType: 'account_unsuspended',
+      actionCategory: 'ACCOUNT',
+      userId: admin.user_id,
+      accountId: req.params.accountId,
+      entityType: 'account',
+      entityId: req.params.accountId,
+      actionDetails: { reason },
+    });
+
+    res.status(200).json({
+      success: true,
+      data: account,
+      message: 'Account suspension lifted',
+    });
+  } catch (error) {
+    handleStaffError(error, res);
+  }
+});
+
+/** POST /api/v1/admin/members/:memberId/suspend */
+adminRoutes.post('/members/:memberId/suspend', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const reason = readReason(req, res);
+    if (!reason) return;
+
+    await memberSuspensionService.setSuspended(req.params.memberId, true, admin.user_id);
+    await auditService.log({
+      actionType: 'member_suspended',
+      actionCategory: 'MEMBER',
+      userId: admin.user_id,
+      entityType: 'member',
+      entityId: req.params.memberId,
+      actionDetails: { reason },
+    });
+    res.status(200).json({ success: true, message: 'Membership suspended' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to suspend membership';
+    if (message === 'Member not found') {
+      res.status(404).json({ success: false, error: message });
+      return;
+    }
+    handleStaffError(error, res);
+  }
+});
+
+/** POST /api/v1/admin/members/:memberId/unsuspend */
+adminRoutes.post('/members/:memberId/unsuspend', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const admin = await assertPlatformAdmin(authReq.user?.id);
+    const reason = readReason(req, res);
+    if (!reason) return;
+
+    await memberSuspensionService.setSuspended(req.params.memberId, false, admin.user_id);
+    await auditService.log({
+      actionType: 'member_unsuspended',
+      actionCategory: 'MEMBER',
+      userId: admin.user_id,
+      entityType: 'member',
+      entityId: req.params.memberId,
+      actionDetails: { reason },
+    });
+    res.status(200).json({ success: true, message: 'Membership suspension lifted' });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to lift membership suspension';
+    if (message === 'Member not found') {
+      res.status(404).json({ success: false, error: message });
+      return;
+    }
+    handleStaffError(error, res);
+  }
+});
+
+function readReason(req: Request, res: Response): string | null {
+  const reason = req.body?.reason;
+  if (!reason || typeof reason !== 'string' || !reason.trim()) {
+    res.status(400).json({ success: false, error: 'Reason is required' });
+    return null;
+  }
+  return reason.trim();
+}
 
 const SETTLEMENT_STATUSES: SettlementRequestStatus[] = [
   'pending',
@@ -742,6 +938,79 @@ adminRoutes.put('/fees/accounts/:accountId', async (req: Request, res: Response)
     }
     const saved = await feeService.setAccountOverride(req.params.accountId, rate);
     const resolved = await feeService.resolveForAccount(req.params.accountId);
+    res.status(200).json({
+      success: true,
+      data: {
+        account_id: req.params.accountId,
+        overrideRate: saved,
+        overridePercent: saved === null ? null : Math.round(saved * 10000) / 100,
+        effectiveRate: resolved.rate,
+        effectivePercent: resolved.percent,
+        source: resolved.source,
+      },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Fee rate must be')) {
+      res.status(400).json({ success: false, error: error.message });
+      return;
+    }
+    handleStaffError(error, res);
+  }
+});
+
+/** GET /api/v1/admin/settlement-fees — global settlement fee + account overrides */
+adminRoutes.get('/settlement-fees', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    await assertPlatformAdmin(authReq.user?.id);
+    const data = await feeService.getSettlementSnapshot();
+    res.status(200).json({ success: true, data });
+  } catch (error) {
+    handleStaffError(error, res);
+  }
+});
+
+/** PUT /api/v1/admin/settlement-fees/global */
+adminRoutes.put('/settlement-fees/global', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const staff = await assertPlatformAdmin(authReq.user?.id);
+    const rate = parseFeeRateInput(req.body);
+    if (rate === undefined || rate === null) {
+      res.status(400).json({ success: false, error: 'Provide a fee percent or rate' });
+      return;
+    }
+    const saved = await feeService.setGlobalSettlementRate(rate, staff.user_id);
+    res.status(200).json({
+      success: true,
+      data: { rate: saved, percent: Math.round(saved * 10000) / 100 },
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('Fee rate must be')) {
+      res.status(400).json({ success: false, error: error.message });
+      return;
+    }
+    handleStaffError(error, res);
+  }
+});
+
+/** PUT /api/v1/admin/settlement-fees/accounts/:accountId */
+adminRoutes.put('/settlement-fees/accounts/:accountId', async (req: Request, res: Response) => {
+  try {
+    const authReq = req as AuthenticatedRequest;
+    const staff = await assertPlatformAdmin(authReq.user?.id);
+    const account = await accountRepository.findByAccountId(req.params.accountId);
+    if (!account) {
+      res.status(404).json({ success: false, error: 'Account not found' });
+      return;
+    }
+    const rate = parseFeeRateInput(req.body);
+    if (rate === undefined) {
+      res.status(400).json({ success: false, error: 'Provide a fee percent/rate, or clear: true' });
+      return;
+    }
+    const saved = await feeService.setAccountSettlementOverride(req.params.accountId, rate, staff.user_id);
+    const resolved = await feeService.resolveSettlementForAccount(req.params.accountId);
     res.status(200).json({
       success: true,
       data: {

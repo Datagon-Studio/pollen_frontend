@@ -5,6 +5,9 @@ import {
   getAdminFrontendUrl,
   isAllowedAdminOrigin,
 } from '../../shared/utils/frontend-url.js';
+import { authenticateToken, type AuthenticatedRequest } from '../../shared/middleware/auth.middleware.js';
+import { auditService } from '../../shared/services/audit.service.js';
+import { supabase } from '../../shared/supabase/client.js';
 
 export const authRoutes = Router();
 
@@ -94,5 +97,69 @@ authRoutes.post('/app-forgot-password', async (req, res) => {
       success: false,
       error: 'Could not send the reset email. Try again in a few minutes.',
     });
+  }
+});
+
+/** Login / logout / failed login for the audit trail. Failed login is public. */
+authRoutes.post('/access-event', (req, res, next) => {
+  if (req.body?.event === 'login_failed') {
+    next();
+    return;
+  }
+  authenticateToken(req, res, next);
+}, async (req, res) => {
+  try {
+    const event = req.body?.event;
+    const portal = req.body?.portal === 'admin' ? 'System admin' : 'Client';
+    const info = auditService.extractRequestInfo(req);
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().slice(0, 180) : '';
+
+    if (event === 'login_failed') {
+      await auditService.log({
+        actionType: 'LOGIN_FAILED',
+        actionCategory: 'AUTH',
+        actionDetails: { email: email || null, portal },
+        ipAddress: info.ipAddress,
+        userAgent: info.userAgent,
+        status: 'failed',
+        errorMessage: 'Sign-in failed',
+      });
+      res.json({ success: true });
+      return;
+    }
+
+    if (event !== 'login' && event !== 'logout') {
+      res.status(400).json({ success: false, error: 'Unknown access event' });
+      return;
+    }
+
+    const authReq = req as AuthenticatedRequest;
+    const userId = authReq.user?.id ?? null;
+    let accountId: string | null = null;
+    if (userId) {
+      const { data } = await supabase
+        .from('user_accounts')
+        .select('account_id')
+        .eq('user_id', userId)
+        .limit(1);
+      accountId = data?.[0]?.account_id ?? null;
+    }
+
+    await auditService.log({
+      actionType: event === 'login' ? 'LOGIN' : 'LOGOUT',
+      actionCategory: 'AUTH',
+      userId,
+      accountId,
+      entityType: 'user',
+      entityId: userId,
+      actionDetails: { portal, email: authReq.user?.email || email || null },
+      ipAddress: info.ipAddress,
+      userAgent: info.userAgent,
+      status: 'success',
+    });
+    res.json({ success: true });
+  } catch (error) {
+    console.error('[Access event] Unexpected error:', error);
+    res.status(500).json({ success: false, error: 'Could not record access event' });
   }
 });

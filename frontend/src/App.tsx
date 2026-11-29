@@ -3,6 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { CLIENT_PAGES } from "@/lib/client-pages";
 import { Analytics } from "@vercel/analytics/react";
 import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import SignIn from "./app/auth/SignIn";
@@ -23,6 +24,7 @@ import VerifyMemberEmail from "./app/public/VerifyMemberEmail";
 import PaymentCallback from "./app/public/PaymentCallback";
 import Reports from "./app/admin/Reports";
 import Settings from "./app/admin/Settings";
+import AdminManagement from "./app/admin/AdminManagement";
 import Activity from "./app/admin/Activity";
 import KYCVerification from "./app/admin/KYCVerification";
 import UserProfile from "./app/admin/UserProfile";
@@ -74,10 +76,9 @@ const SuperAdminRoute = ({ children }: { children: React.ReactNode }) => {
   return <>{children}</>;
 };
 
-// Admin-only route wrapper (excludes officers/viewers)
-const AdminRoute = ({ children }: { children: React.ReactNode }) => {
+const AccountAdminRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, loading } = useAuth();
-  const { isAdmin, loading: rolesLoading } = useRoles();
+  const { accountRole, loading: rolesLoading } = useRoles();
 
   if (loading || rolesLoading) {
     return (
@@ -87,22 +88,20 @@ const AdminRoute = ({ children }: { children: React.ReactNode }) => {
     );
   }
 
-  if (!user) {
-    return <Navigate to="/signin" replace />;
-  }
-
-  // Only admins (not officers/viewers) can access admin routes
-  if (!isAdmin) {
-    return <Navigate to="/" replace />;
-  }
-
+  if (!user) return <Navigate to="/signin" replace />;
+  if (accountRole !== "admin") return <Navigate to="/" replace />;
   return <>{children}</>;
 };
 
-// Collectors only have read access to dashboard, members, contributions, and expenses.
-const CollectorRestrictedRoute = ({ children }: { children: React.ReactNode }) => {
+const VisibleRoute = ({
+  page,
+  children,
+}: {
+  page: string;
+  children: React.ReactNode;
+}) => {
   const { user, loading } = useAuth();
-  const { isOfficer, loading: rolesLoading } = useRoles();
+  const { canSee, loading: rolesLoading } = useRoles();
 
   if (loading || rolesLoading) {
     return (
@@ -116,7 +115,14 @@ const CollectorRestrictedRoute = ({ children }: { children: React.ReactNode }) =
     return <Navigate to="/signin" replace />;
   }
 
-  return isOfficer ? <Navigate to="/" replace /> : <>{children}</>;
+  if (canSee(page)) return <>{children}</>;
+  const next = CLIENT_PAGES.find((item) => canSee(item.id));
+  if (next) return <Navigate to={next.href} replace />;
+  return (
+    <div className="min-h-screen flex items-center justify-center p-6 text-sm text-muted-foreground">
+      You do not have access to this page.
+    </div>
+  );
 };
 
 const AppRoutes = () => {
@@ -142,57 +148,57 @@ const AppRoutes = () => {
       <Route
         path="/"
         element={
-          <ProtectedRoute>
+          <VisibleRoute page="dashboard">
             <Index />
-          </ProtectedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/members"
         element={
-          <ProtectedRoute>
+          <VisibleRoute page="members">
             <Members />
-          </ProtectedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/funds"
         element={
-          <CollectorRestrictedRoute>
+          <VisibleRoute page="funds">
             <Funds />
-          </CollectorRestrictedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/contributions"
         element={
-          <ProtectedRoute>
+          <VisibleRoute page="contributions">
             <Contributions />
-          </ProtectedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/expenses"
         element={
-          <ProtectedRoute>
+          <VisibleRoute page="expenses">
             <Expenses />
-          </ProtectedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/settlements"
         element={
-          <CollectorRestrictedRoute>
+          <VisibleRoute page="settlements">
             <Settlements />
-          </CollectorRestrictedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/public-settings"
         element={
-          <AdminRoute>
+          <VisibleRoute page="public-settings">
             <PublicSettings />
-          </AdminRoute>
+          </VisibleRoute>
         }
       />
       <Route path="/group" element={<PublicGroupLanding />} />
@@ -203,25 +209,33 @@ const AppRoutes = () => {
       <Route
         path="/reports"
         element={
-          <CollectorRestrictedRoute>
+          <VisibleRoute page="reports">
             <Reports />
-          </CollectorRestrictedRoute>
+          </VisibleRoute>
         }
       />
       <Route
         path="/activity"
         element={
-          <CollectorRestrictedRoute>
+          <SuperAdminRoute>
             <Activity />
-          </CollectorRestrictedRoute>
+          </SuperAdminRoute>
+        }
+      />
+      <Route
+        path="/admins"
+        element={
+          <AccountAdminRoute>
+            <AdminManagement />
+          </AccountAdminRoute>
         }
       />
       <Route
         path="/settings"
         element={
-          <AdminRoute>
+          <VisibleRoute page="settings">
             <Settings />
-          </AdminRoute>
+          </VisibleRoute>
         }
       />
       <Route
@@ -235,9 +249,9 @@ const AppRoutes = () => {
       <Route
         path="/user-profile"
         element={
-          <CollectorRestrictedRoute>
+          <ProtectedRoute>
             <UserProfile />
-          </CollectorRestrictedRoute>
+          </ProtectedRoute>
         }
       />
       <Route path="*" element={<NotFound />} />

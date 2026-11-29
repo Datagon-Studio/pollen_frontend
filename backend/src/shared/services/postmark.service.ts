@@ -95,6 +95,34 @@ class PostmarkService {
     const endpoint = `${this.baseUrl}/email`;
 
     try {
+      let sent = await this.dispatchEmail(endpoint, requestBody);
+      if (!sent.success && sent.inactive && !isUndeliverableAddress(to)) {
+        const cleared = await this.reactivateRecipient(to);
+        if (cleared) sent = await this.dispatchEmail(endpoint, requestBody);
+      }
+      if (sent.success) {
+        return { success: true, messageId: sent.messageId };
+      }
+      return {
+        success: false,
+        error: sent.inactive
+          ? `Could not email ${to}. Use a real email address that can receive mail, then try again.`
+          : sent.error,
+      };
+    } catch (error) {
+      console.error('❌ [Postmark] Network Error:', error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Network error',
+      };
+    }
+  }
+
+  private async dispatchEmail(
+    endpoint: string,
+    requestBody: Record<string, string>
+  ): Promise<{ success: boolean; messageId?: string; error?: string; inactive?: boolean }> {
+    try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -128,9 +156,10 @@ class PostmarkService {
 
       const errorMessage = data.Message || `Failed to send email (ErrorCode: ${data.ErrorCode})`;
       console.error('❌ [Postmark] Email Error:', errorMessage);
-      
+
       return {
         success: false,
+        inactive: data.ErrorCode === 406 || /marked as inactive/i.test(errorMessage),
         error: errorMessage,
       };
     } catch (error) {
@@ -139,6 +168,28 @@ class PostmarkService {
         success: false,
         error: error instanceof Error ? error.message : 'Network error',
       };
+    }
+  }
+
+  private async reactivateRecipient(email: string): Promise<boolean> {
+    try {
+      const response = await fetch(
+        `${this.baseUrl}/message-streams/${this.messageStream}/suppressions/delete`,
+        {
+          method: 'POST',
+          headers: {
+            'X-Postmark-Server-Token': this.apiToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({ Suppressions: [{ EmailAddress: email }] }),
+        }
+      );
+      if (!response.ok) return false;
+      const data = await response.json() as { Suppressions?: Array<{ Status?: string }> };
+      return data.Suppressions?.some((item) => item.Status === 'Deleted') ?? false;
+    } catch {
+      return false;
     }
   }
 
@@ -232,6 +283,10 @@ class PostmarkService {
       };
     }
   }
+}
+
+function isUndeliverableAddress(email: string): boolean {
+  return /@(example\.(com|org|net)|example\.co|test\.com|mailinator\.com|invalid)$/i.test(email.trim());
 }
 
 export const postmarkService = new PostmarkService();

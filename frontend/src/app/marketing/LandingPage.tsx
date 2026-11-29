@@ -912,15 +912,11 @@ function FooterSection() {
               alt="Pixel and Logic"
               style={{ height: 28, width: 'auto', display: 'block' }}
             />
-            <span style={{ display: 'inline-flex', alignItems: 'center', backgroundColor: '#F6F1EA', borderRadius: 6, padding: '5px 8px', lineHeight: 0 }}>
-              <span style={{ display: 'block', width: 86, height: 22, overflow: 'hidden' }}>
-                <img
-                  src="/logos/datagon_logo_full_transparent_PNG_blue-scaled.png"
-                  alt="Datagon"
-                  style={{ height: 76, width: 135, maxWidth: 'none', display: 'block', marginTop: -27, marginLeft: -25 }}
-                />
-              </span>
-            </span>
+            <img
+              src="/logos/datagon-wordmark.png"
+              alt="Datagon"
+              style={{ height: 28, width: 'auto', display: 'block' }}
+            />
           </p>
         </div>
       </div>

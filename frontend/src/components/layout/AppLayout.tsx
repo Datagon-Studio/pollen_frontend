@@ -36,20 +36,16 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { BrandFullLogo, BrandSymbol, BrandLogo } from "@/components/ui/brand";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/lib/supabase";
+import { CLIENT_PAGES } from "@/lib/client-pages";
 
 interface NavItem {
   label: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   superAdminOnly?: boolean;
+  platformAdminOnly?: boolean;
+  accountAdminOnly?: boolean;
 }
-
-const collectorNavPaths = new Set([
-  "/",
-  "/members",
-  "/contributions",
-  "/expenses",
-]);
 
 const allNavItems: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard },
@@ -60,13 +56,14 @@ const allNavItems: NavItem[] = [
   { label: "Settlements", href: "/settlements", icon: Landmark },
   { label: "Public Settings", href: "/public-settings", icon: Globe },
   { label: "Reports", href: "/reports", icon: BarChart3 },
-  { label: "Activity", href: "/activity", icon: Activity },
+  { label: "Activity", href: "/activity", icon: Activity, platformAdminOnly: true },
   {
     label: "KYC Verification",
     href: "/kyc-verification",
     icon: Shield,
     superAdminOnly: true,
   },
+  { label: "Admins", href: "/admins", icon: Shield, accountAdminOnly: true },
   { label: "Settings", href: "/settings", icon: Settings },
   { label: "User Profile", href: "/user-profile", icon: User },
 ];
@@ -87,12 +84,13 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { user, logout } = useAuth();
   const {
     account,
+    error: accountError,
     getInitials: getAccountInitials,
     loading: accountLoading,
   } = useAccount(user?.id);
   const {
     isSuperAdmin,
-    isOfficer,
+    canSee,
     accountRole,
     loading: rolesLoading,
   } = useRoles();
@@ -108,17 +106,30 @@ export function AppLayout({ children }: AppLayoutProps) {
   const navItems = useMemo(() => {
     if (!roleKnown) return [];
     return allNavItems.filter((item) => {
-      if (isOfficer && !collectorNavPaths.has(item.href)) {
-        return false;
-      }
-      if (item.superAdminOnly && !isSuperAdmin) {
-        return false;
-      }
-      return true;
+      if (item.href === "/user-profile") return true;
+      if (item.accountAdminOnly) return accountRole === "admin";
+      if (item.platformAdminOnly) return isSuperAdmin;
+      if (item.superAdminOnly && !(isSuperAdmin && accountRole === "admin")) return false;
+      const page = CLIENT_PAGES.find((entry) => entry.href === item.href);
+      if (!page) return true;
+      return canSee(page.id);
     });
-  }, [isSuperAdmin, isOfficer, roleKnown]);
+  }, [isSuperAdmin, accountRole, canSee, roleKnown]);
 
   const userProfileLoadingRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || !accountError) return;
+    const blocked = [
+      "This account has been suspended.",
+      "This account has been deactivated.",
+      "You are not part of this account.",
+      "This login is not linked to an account.",
+    ];
+    if (!blocked.includes(accountError)) return;
+    sessionStorage.setItem("pollean.loginError", accountError);
+    void logout().then(() => navigate("/signin", { replace: true }));
+  }, [user, accountError, logout, navigate]);
 
   useEffect(() => {
     if (user) {

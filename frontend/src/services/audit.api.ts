@@ -26,6 +26,8 @@ export interface AuditLog {
   status: AuditActionStatus;
   error_message: string | null;
   created_at: string;
+  actor_name?: string | null;
+  actor_email?: string | null;
 }
 
 export const auditApi = {

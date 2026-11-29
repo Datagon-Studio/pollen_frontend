@@ -7,6 +7,8 @@ import { ADMIN_VERCEL_URL, CANONICAL_ADMIN_URL } from './shared/utils/frontend-u
 
 export const app = express();
 
+app.set('trust proxy', 1);
+
 // Security middleware
 app.use(helmet());
 // CORS: group app + system admin portal (custom domain and current Vercel host)

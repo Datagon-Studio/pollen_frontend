@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { sendSuccess, sendError, sendBadRequest } from '../../shared/utils/api-response.js';
 import { authenticateToken, AuthenticatedRequest } from '../../shared/middleware/auth.middleware.js';
 import { accountService } from '../account/account.service.js';
+import { userService } from '../user/user.service.js';
 import { auditRepository } from './audit.repository.js';
 
 export const auditRoutes = Router();
@@ -25,13 +26,18 @@ auditRoutes.get('/', async (req: Request, res: Response) => {
       return sendError(res, 'Authentication required', 401);
     }
 
+    const profile = await userService.getUserProfile(userId);
+    if (!profile || profile.role !== 'superadmin') {
+      return sendError(res, 'Only a system admin can view the audit log.', 403);
+    }
+
     const userAccount = await accountService.getUserAccount(userId);
     if (!userAccount || userAccount.account_id !== accountId) {
       return sendError(res, 'Access denied', 403);
     }
 
     const logs = await auditRepository.findByAccountId(accountId, {
-      limit: Math.min(limit, 100),
+      limit: Math.min(limit, 500),
       category,
     });
 

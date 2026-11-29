@@ -7,6 +7,7 @@
  */
 
 import { userRepository } from './user.repository.js';
+import { clientAccessService } from '../admin/client-access.service.js';
 import { UserProfile, UpdateUserProfileInput, AccountRole } from './user.entity.js';
 
 export class UserService {
@@ -70,9 +71,11 @@ export class UserService {
       return null;
     }
 
+    const access = await clientAccessService.forUser(accountId, userId, result.role);
     return {
       account_id: result.account_id,
-      role: result.role as 'admin' | 'officer' | 'viewer',
+      role: access.role,
+      pages: access.pages,
     };
   }
 }

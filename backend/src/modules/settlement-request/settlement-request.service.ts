@@ -6,6 +6,7 @@ import { getAdminFrontendUrl, getFrontendUrl } from '../../shared/utils/frontend
 import { contributionRepository } from '../contribution/contribution.repository.js';
 import { fundRepository } from '../fund/fund.repository.js';
 import { fundSettlementService } from '../fund-settlement/fund-settlement.service.js';
+import { feeService } from '../payment/fee.service.js';
 import { settlementRepository } from '../settlement/settlement.repository.js';
 import {
   CreateSettlementRequestInput,
@@ -35,18 +36,17 @@ const NEXT_STATUS: Record<SettlementRequestStatus, SettlementRequestStatus[]> = 
   disbursed: [],
 };
 
-async function adminAccountIds(userId: string): Promise<string[]> {
+async function linkedAccountIds(userId: string): Promise<string[]> {
   const { data, error } = await supabase
     .from('user_accounts')
-    .select('account_id, role')
-    .eq('user_id', userId)
-    .eq('role', 'admin');
+    .select('account_id')
+    .eq('user_id', userId);
 
   if (error) throw new Error(error.message);
   return (data || []).map((row) => row.account_id);
 }
 
-async function assertAccountManager(userId: string, accountId: string): Promise<void> {
+async function assertAccountMember(userId: string, accountId: string): Promise<void> {
   const { data, error } = await supabase
     .from('user_accounts')
     .select('role')
@@ -55,11 +55,8 @@ async function assertAccountManager(userId: string, accountId: string): Promise<
     .maybeSingle();
 
   if (error) throw new Error(error.message);
-  if (!data || data.role !== 'admin') {
-    throw new SettlementRequestError(
-      'Only a group manager can manage settlement requests for this account',
-      403
-    );
+  if (!data) {
+    throw new SettlementRequestError('You are not part of this account.', 403);
   }
 }
 
@@ -114,7 +111,35 @@ function toView(
     disbursement_reference: row.disbursement_reference,
     created_at: row.created_at,
     updated_at: row.updated_at,
+    settlement_fee: 0,
+    settlement_amount: Number(row.amount),
   };
+}
+
+function roundMoney(amount: number): number {
+  return Math.round((Number(amount) || 0) * 100) / 100;
+}
+
+async function withSettlementAmounts(
+  views: SettlementRequestView[]
+): Promise<SettlementRequestView[]> {
+  const rates = new Map<string, number>();
+  await Promise.all(
+    [...new Set(views.map((view) => view.account_id))].map(async (accountId) => {
+      const fee = await feeService.resolveSettlementForAccount(accountId);
+      rates.set(accountId, fee.rate);
+    })
+  );
+
+  return views.map((view) => {
+    const requested = Number(view.amount);
+    const settlementFee = roundMoney(requested * (rates.get(view.account_id) ?? 0));
+    return {
+      ...view,
+      settlement_fee: settlementFee,
+      settlement_amount: roundMoney(requested - settlementFee),
+    };
+  });
 }
 
 async function hydrate(rows: SettlementRequestRow[]): Promise<SettlementRequestView[]> {
@@ -126,7 +151,7 @@ async function hydrate(rows: SettlementRequestRow[]): Promise<SettlementRequestV
     namesById('funds', 'fund_id', fundIds, 'fund_id, fund_name'),
     namesById('users', 'user_id', userIds, 'user_id, full_name, email'),
   ]);
-  return rows.map((row) => toView(row, accounts, funds, users));
+  return withSettlementAmounts(rows.map((row) => toView(row, accounts, funds, users)));
 }
 
 async function hydrateHistory(
@@ -202,13 +227,13 @@ async function notifyCreated(view: SettlementRequestView): Promise<void> {
 
 export const settlementRequestService = {
   async listForManager(userId: string): Promise<SettlementRequestView[]> {
-    const accountIds = await adminAccountIds(userId);
+    const accountIds = await linkedAccountIds(userId);
     const rows = await settlementRequestRepository.list({ accountIds });
     return hydrate(rows);
   },
 
   async getContext(userId: string, accountId: string) {
-    await assertAccountManager(userId, accountId);
+    await assertAccountMember(userId, accountId);
     const destination = await settlementRepository.findActiveByAccountId(accountId);
     return { destination };
   },
@@ -225,7 +250,7 @@ export const settlementRequestService = {
       throw new SettlementRequestError('Amount must be greater than zero');
     }
 
-    await assertAccountManager(userId, input.account_id);
+    await assertAccountMember(userId, input.account_id);
 
     const fund = await fundRepository.findById(input.fund_id);
     if (!fund || fund.account_id !== input.account_id) {
@@ -310,7 +335,7 @@ export const settlementRequestService = {
       contributionRepository.getConfirmedBreakdownByFund(row.fund_id),
       settlementRequestRepository.sumDisbursedForFund(row.fund_id),
     ]);
-    const fundCollected = breakdown.total;
+    const fundCollected = breakdown.online;
     return {
       ...view,
       history,

@@ -2,15 +2,19 @@ import { useState, useEffect, useRef } from "react";
 import { userApi } from "@/services/user.api";
 import { useAccount } from "./useAccount";
 import { useAuth } from "./useAuth";
+import { defaultPagesForRole } from "@/lib/client-pages";
 
 export type PlatformRole = 'superadmin' | 'admin' | 'user';
-export type AccountRole = 'admin' | 'officer' | 'viewer';
+
+export type AccountRole = 'admin' | 'officer' | 'collector' | 'viewer';
 
 // Module-level cache to share roles data across all hook instances
 let cachedPlatformRole: PlatformRole = 'user';
 let cachedAccountRole: AccountRole | null = null;
+let cachedPages: string[] = [];
 let cachedAccountId: string | null = null;
-let loadingPromise: Promise<{ platformRole: PlatformRole; accountRole: AccountRole | null }> | null = null;
+let cachedUserId: string | null = null;
+let loadingPromise: Promise<{ platformRole: PlatformRole; accountRole: AccountRole | null; pages: string[] }> | null = null;
 let cacheTimestamp: number = 0;
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
 const ROLES_STORAGE_KEY = "pollean.account-roles";
@@ -27,16 +31,20 @@ function readStoredRoles(): void {
     const parsed = JSON.parse(raw) as {
       platformRole?: PlatformRole;
       accountRole?: AccountRole | null;
+      pages?: string[];
       accountId?: string | null;
+      userId?: string | null;
       timestamp?: number;
     };
-    if (!parsed.timestamp || Date.now() - parsed.timestamp > CACHE_DURATION) {
+    if (!parsed.timestamp || !parsed.userId || Date.now() - parsed.timestamp > CACHE_DURATION) {
       sessionStorage.removeItem(ROLES_STORAGE_KEY);
       return;
     }
     cachedPlatformRole = parsed.platformRole || "user";
     cachedAccountRole = parsed.accountRole ?? null;
+    cachedPages = parsed.pages ?? [];
     cachedAccountId = parsed.accountId ?? null;
+    cachedUserId = parsed.userId;
     cacheTimestamp = parsed.timestamp;
   } catch {
     sessionStorage.removeItem(ROLES_STORAGE_KEY);
@@ -50,7 +58,9 @@ function writeStoredRoles(): void {
     JSON.stringify({
       platformRole: cachedPlatformRole,
       accountRole: cachedAccountRole,
+      pages: cachedPages,
       accountId: cachedAccountId,
+      userId: cachedUserId,
       timestamp: cacheTimestamp,
     })
   );
@@ -61,7 +71,9 @@ readStoredRoles();
 export function clearRolesCache() {
   cachedPlatformRole = "user";
   cachedAccountRole = null;
+  cachedPages = [];
   cachedAccountId = null;
+  cachedUserId = null;
   loadingPromise = null;
   cacheTimestamp = 0;
   if (typeof sessionStorage !== "undefined") {
@@ -74,6 +86,7 @@ export function useRoles() {
   const { account, loading: accountLoading } = useAccount(user?.id);
   const [platformRole, setPlatformRole] = useState<PlatformRole>(cachedPlatformRole);
   const [accountRole, setAccountRole] = useState<AccountRole | null>(cachedAccountRole);
+  const [visiblePages, setVisiblePages] = useState<string[]>(cachedPages);
   // Important: keep loading true until account finishes loading; otherwise on refresh
   // we may briefly resolve with accountRole=null and trigger redirects to "/".
   const [loading, setLoading] = useState(() => !rolesCacheFresh());
@@ -102,9 +115,14 @@ export function useRoles() {
     
     // If account_id hasn't changed and we have cached data, use it immediately
     const now = Date.now();
-    if (cachedAccountId === account?.account_id && (now - cacheTimestamp) < CACHE_DURATION) {
+    if (
+      cachedUserId === user?.id &&
+      cachedAccountId === account?.account_id &&
+      (now - cacheTimestamp) < CACHE_DURATION
+    ) {
       setPlatformRole(cachedPlatformRole);
       setAccountRole(cachedAccountRole);
+      setVisiblePages(cachedPages);
       setLoading(false);
       return;
     }
@@ -116,6 +134,7 @@ export function useRoles() {
           if (mountedRef.current) {
             setPlatformRole(rolesData.platformRole);
             setAccountRole(rolesData.accountRole);
+            setVisiblePages(rolesData.pages);
             setLoading(false);
           }
         })
@@ -134,7 +153,7 @@ export function useRoles() {
     return () => {
       mountedRef.current = false;
     };
-  }, [account?.account_id, accountLoading]);
+  }, [account?.account_id, accountLoading, user?.id]);
 
   const loadRoles = async () => {
     try {
@@ -149,18 +168,26 @@ export function useRoles() {
         try {
           const accountRoleData = await userApi.getAccountRole(account.account_id);
           accountRoleValue = accountRoleData.role as AccountRole;
+          const pages = accountRoleValue === "admin"
+            ? defaultPagesForRole("admin")
+            : (accountRoleData.pages ?? []);
           setAccountRole(accountRoleValue);
+          setVisiblePages(pages);
+          cachedPages = pages;
         } catch (error) {
           // If user doesn't have account role, default to null
           setAccountRole(null);
         }
       } else {
         setAccountRole(null);
+        setVisiblePages([]);
+        cachedPages = [];
       }
 
       // Update cache
       cachedPlatformRole = platformRoleValue;
       cachedAccountRole = accountRoleValue;
+      cachedUserId = user?.id || null;
       cachedAccountId = account?.account_id || null;
       cacheTimestamp = Date.now();
       writeStoredRoles();
@@ -180,12 +207,16 @@ export function useRoles() {
 
   const isSuperAdmin = platformRole === 'superadmin';
   const isAdmin = accountRole === 'admin' || isSuperAdmin;
-  const isOfficer = accountRole === 'officer';
+  const isOfficer = accountRole === 'officer' || accountRole === 'collector';
   const isViewer = accountRole === 'viewer';
+  const canSee = (pageId: string) =>
+    accountRole === "admin" || visiblePages.includes(pageId);
 
   return {
     platformRole,
     accountRole,
+    visiblePages,
+    canSee,
     isSuperAdmin,
     isAdmin,
     isOfficer,
