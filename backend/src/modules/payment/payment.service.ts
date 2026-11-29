@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { contributionService } from '../contribution/contribution.service.js';
 import { memberRepository } from '../member/member.repository.js';
 import { fundRepository } from '../fund/fund.repository.js';
+import { accountRepository } from '../account/account.repository.js';
 import { calculatePaymentAmounts } from './paystack-fees.js';
 import { feeService } from './fee.service.js';
 import { auditService } from '../../shared/services/audit.service.js';
@@ -102,6 +103,27 @@ export const paymentService = {
       // Convert charged amount to pesewas (Paystack uses smallest currency unit)
       const amountInPesewas = Math.round(chargedAmount * 100);
       const frontendUrl = getFrontendUrl(input.frontend_url);
+      const account = await accountRepository.findByAccountId(input.account_id);
+      const accountName = account?.account_name?.trim() || 'Pollean group';
+      const fundName = fund.fund_name?.trim() || 'Fund';
+      const contributorName = input.name.trim() || 'Contributor';
+
+      // custom_fields appear on Paystack checkout, dashboard, and email receipts.
+      const customFields = [
+        { display_name: 'Group', variable_name: 'group_name', value: accountName },
+        { display_name: 'Fund', variable_name: 'fund_name', value: fundName },
+        { display_name: 'Fund ID', variable_name: 'fund_id', value: input.fund_id },
+        { display_name: 'Contributor', variable_name: 'contributor_name', value: contributorName },
+        { display_name: 'Email', variable_name: 'contributor_email', value: input.email },
+        ...(input.phone
+          ? [{ display_name: 'Phone', variable_name: 'contributor_phone', value: input.phone }]
+          : []),
+        {
+          display_name: 'Contribution (GHS)',
+          variable_name: 'contribution_amount',
+          value: contributionAmount.toFixed(2),
+        },
+      ];
 
       const response = await axios.post(
         `${PAYSTACK_BASE_URL}/transaction/initialize`,
@@ -112,15 +134,18 @@ export const paymentService = {
           reference: `PH_${Date.now()}_${input.fund_id.substring(0, 8)}`,
           metadata: {
             account_id: input.account_id,
+            account_name: accountName,
             fund_id: input.fund_id,
-            name: input.name,
-            email: input.email, // Store email in metadata for member lookup
+            fund_name: fundName,
+            name: contributorName,
+            email: input.email,
             contribution_amount: contributionAmount,
             fee_amount: feeAmount,
             charged_amount: chargedAmount,
             fees_passed_to_customer: true,
-            ...(input.phone && { phone: input.phone }), // Only include phone if provided
-            ...(input.member_id && { member_id: input.member_id }), // Only include member_id if provided (for verified users)
+            ...(input.phone && { phone: input.phone }),
+            ...(input.member_id && { member_id: input.member_id }),
+            custom_fields: customFields,
           },
           callback_url: `${frontendUrl}/payment/callback?accountId=${encodeURIComponent(input.account_id)}`,
         },
@@ -149,8 +174,10 @@ export const paymentService = {
             currency: 'GHS',
             metadata: {
               account_id: input.account_id,
+              account_name: accountName,
               fund_id: input.fund_id,
-              name: input.name,
+              fund_name: fundName,
+              name: contributorName,
               email: input.email,
               contribution_amount: contributionAmount,
               fee_amount: feeAmount,
@@ -158,6 +185,7 @@ export const paymentService = {
               fees_passed_to_customer: true,
               ...(input.phone && { phone: input.phone }),
               ...(input.member_id && { member_id: input.member_id }),
+              custom_fields: customFields,
             },
           });
         } catch (error) {
