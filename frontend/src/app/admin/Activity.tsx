@@ -57,19 +57,18 @@ const DETAIL_LABELS: Record<string, string> = {
   full_name: "Name",
   fullName: "Name",
   member_name: "Member",
+  member_id: "Member ID",
+  contributor_name: "Contributor",
   email: "Email",
   role: "Role",
   amount: "Amount",
-  fund_id: "Fund",
+  fund_id: "Fund ID",
   fund_name: "Fund",
-  member_id: "Member",
   payment_reference: "Payment reference",
   account_name: "Account",
   request_note: "Note",
   reason: "Reason",
 };
-
-const HIDDEN_DETAIL_KEYS = new Set(["method", "path", "status_code"]);
 
 function actionLabel(action: string): string {
   if (ACTION_LABELS[action]) return ACTION_LABELS[action];
@@ -89,10 +88,16 @@ function statusVariant(status: AuditLog["status"]) {
 function detailEntries(log: AuditLog): Array<[string, string]> {
   const details = log.action_details;
   if (!details) return [];
+  const hidden = new Set(["method", "path", "status_code"]);
+  if (details.fund_name) hidden.add("fund_id");
+  if (details.member_name) hidden.add("member_id");
+  if (details.member_name && details.contributor_name === details.member_name) {
+    hidden.add("contributor_name");
+  }
   return Object.entries(details)
-    .filter(([key, value]) => !HIDDEN_DETAIL_KEYS.has(key) && value != null && value !== "")
+    .filter(([key, value]) => !hidden.has(key) && value != null && value !== "")
     .map(([key, value]) => {
-      const label = DETAIL_LABELS[key] || key.replaceAll("_", " ");
+      const label = DETAIL_LABELS[key] || key.replace(/_/g, " ");
       const text = typeof value === "number" && key === "amount" ? `GHS ${value}` : String(value);
       return [label, text] as [string, string];
     });

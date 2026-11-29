@@ -393,7 +393,10 @@ class AuditService {
     contributionId: string;
     amount: number;
     fundId?: string;
+    fundName?: string | null;
     memberId?: string | null;
+    memberName?: string | null;
+    contributorName?: string | null;
     source: 'verify' | 'webhook' | 'reconcile' | 'admin';
     ipAddress?: string;
     userAgent?: string;
@@ -408,8 +411,11 @@ class AuditService {
       actionDetails: {
         payment_reference: input.reference,
         amount: input.amount,
+        fund_name: input.fundName || undefined,
         fund_id: input.fundId,
+        member_name: input.memberName || input.contributorName || undefined,
         member_id: input.memberId ?? null,
+        contributor_name: input.contributorName || undefined,
         source: input.source,
         ...input.details,
       },

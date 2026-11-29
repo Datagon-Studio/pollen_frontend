@@ -1,6 +1,7 @@
 import { contributionService } from '../contribution/contribution.service.js';
 import { contributionRepository } from '../contribution/contribution.repository.js';
 import { memberRepository } from '../member/member.repository.js';
+import { fundRepository } from '../fund/fund.repository.js';
 import { auditService } from '../../shared/services/audit.service.js';
 
 export function normalizePhone(phoneNum: string): string {
@@ -119,13 +120,27 @@ export async function recordPaystackContribution(input: {
     return { contributionId: null, recordingError: message };
   }
 
+  const fund = await fundRepository.findById(fundId);
+  const fundName =
+    (metadata.fund_name ? String(metadata.fund_name) : null) ||
+    fund?.fund_name ||
+    null;
+
   const existingContribution = await contributionRepository.findByPaymentReference(reference);
   if (existingContribution) {
+    const existingMember = existingContribution.member_id
+      ? await memberRepository.findById(existingContribution.member_id)
+      : null;
     await auditService.logPaymentRecorded({
       reference,
       accountId,
       contributionId: existingContribution.contribution_id,
       amount: existingContribution.amount,
+      fundId,
+      fundName,
+      memberId: existingContribution.member_id,
+      memberName: existingMember?.full_name || null,
+      contributorName: metadata.name ? String(metadata.name) : null,
       source,
       ipAddress,
       userAgent,
@@ -143,7 +158,12 @@ export async function recordPaystackContribution(input: {
     customerEmail,
     customerPhone
   );
-  const contributorName = metadata.name ? String(metadata.name) : memberId ? 'Member' : 'Anonymous';
+  const member = memberId ? await memberRepository.findById(memberId) : null;
+  const contributorName =
+    (metadata.name ? String(metadata.name) : null) ||
+    member?.full_name ||
+    (memberId ? 'Member' : 'Anonymous');
+  const memberName = member?.full_name || contributorName;
   const contributionAmount = resolveContributionAmount(metadata, chargedAmount);
 
   if (!Number.isFinite(contributionAmount) || contributionAmount <= 0) {
@@ -155,7 +175,7 @@ export async function recordPaystackContribution(input: {
       error: message,
       ipAddress,
       userAgent,
-      details: { chargedAmount, metadata },
+      details: { chargedAmount, metadata, fund_name: fundName, member_name: memberName },
     });
     return { contributionId: null, recordingError: message };
   }
@@ -190,7 +210,10 @@ export async function recordPaystackContribution(input: {
       contributionId: contribution.contribution_id,
       amount: contribution.amount,
       fundId,
+      fundName,
       memberId,
+      memberName,
+      contributorName,
       source,
       ipAddress,
       userAgent,
@@ -208,7 +231,9 @@ export async function recordPaystackContribution(input: {
       userAgent,
       details: {
         fund_id: fundId,
+        fund_name: fundName,
         member_id: memberId,
+        member_name: memberName,
         amount: contributionAmount,
       },
     });
