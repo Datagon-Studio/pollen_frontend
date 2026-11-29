@@ -69,19 +69,23 @@ function terminalFromPaystack(
   paystackStatus: string,
   createdAt: string
 ): PaymentStatus | null {
+  // Mirror Paystack's own terminal states so the admin list can distinguish them.
   if (paystackStatus === 'failed') return 'failed';
+  if (paystackStatus === 'abandoned') return 'abandoned';
 
   const age = ageMs(createdAt);
-  if (paystackStatus === 'abandoned' && age >= ABANDON_AFTER_MS) {
-    return 'abandoned';
-  }
+  // Stuck checkout attempts with no terminal Paystack status eventually expire.
   if (
     age >= EXPIRE_AFTER_MS &&
-    (paystackStatus === 'abandoned' ||
-      paystackStatus === 'pending' ||
+    (paystackStatus === 'pending' ||
       paystackStatus === 'ongoing' ||
-      paystackStatus === 'processing')
+      paystackStatus === 'processing' ||
+      paystackStatus === 'queued')
   ) {
+    return 'abandoned';
+  }
+  // Short-lived abandoned-looking states still pending confirmation.
+  if (age >= ABANDON_AFTER_MS && paystackStatus === 'ongoing') {
     return 'abandoned';
   }
   return null;
@@ -292,7 +296,9 @@ export async function processPaymentByReference(
       ? terminalFromPaystack(paystackStatus, payment.created_at)
       : paystackStatus === 'failed'
         ? 'failed'
-        : null;
+        : paystackStatus === 'abandoned'
+          ? 'abandoned'
+          : null;
 
     if (payment && terminal && payment.status !== 'successful') {
       payment = await paymentRepository.update(payment.payment_id, {
