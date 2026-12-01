@@ -108,11 +108,11 @@ export class FundSettlementService {
     const collected = roundMoney(breakdown.total);
     const onlineCollected = roundMoney(breakdown.online);
     const offlineCollected = roundMoney(breakdown.offline);
+    const feeAmount = roundMoney(onlineCollected * fee.rate);
     const reserved = roundMoney(recordedAmount + requestedAmount);
-    // Settlements are fund-scoped: only confirmed contributions to this fund,
+    // Fund-scoped and online-only: confirmed Paystack contributions to this fund,
     // minus amounts already reserved/paid out for this same fund.
-    const availableAmount = roundMoney(Math.max(0, collected - reserved));
-    const feeAmount = roundMoney(availableAmount * fee.rate);
+    const availableAmount = roundMoney(Math.max(0, onlineCollected - reserved));
 
     return {
       fund_id: fundId,

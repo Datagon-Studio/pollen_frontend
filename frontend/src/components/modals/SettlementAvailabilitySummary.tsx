@@ -42,25 +42,26 @@ export function SettlementAvailabilitySummary({
   const amountToSettle = roundMoney(Math.max(0, requested - settlementFee));
 
   const offline = Number(availability.offlineCollected) || 0;
-  const online = Number(availability.onlineCollected) || 0;
   const fundTotal = Number(availability.collected) || 0;
 
   return (
     <div className="rounded-md border border-border bg-muted/40 px-3 py-3 space-y-2 text-sm">
       <div className="flex justify-between text-muted-foreground">
-        <span>Contributed to this fund</span>
+        <span>Fund total</span>
         <span>{formatAmount(fundTotal)}</span>
       </div>
-      {(online > 0 || offline > 0) && (
-        <div className="flex justify-between text-xs text-muted-foreground/80 pl-1">
-          <span>
-            Online {formatAmount(online)}
-            {offline > 0 ? ` · Cash/manual ${formatAmount(offline)}` : ""}
-          </span>
+      {offline > 0 && (
+        <div className="flex justify-between text-muted-foreground">
+          <span>Cash / manual (not withdrawable)</span>
+          <span>{formatAmount(offline)}</span>
         </div>
       )}
       <div className="flex justify-between text-muted-foreground">
-        <span>Already settled from this fund</span>
+        <span>Online payments</span>
+        <span>{formatAmount(availability.onlineCollected)}</span>
+      </div>
+      <div className="flex justify-between text-muted-foreground">
+        <span>Already settled</span>
         <span>{formatAmount(availability.reservedAmount)}</span>
       </div>
       <div className="flex justify-between text-muted-foreground">
