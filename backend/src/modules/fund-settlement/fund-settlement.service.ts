@@ -108,10 +108,11 @@ export class FundSettlementService {
     const collected = roundMoney(breakdown.total);
     const onlineCollected = roundMoney(breakdown.online);
     const offlineCollected = roundMoney(breakdown.offline);
-    const feeAmount = roundMoney(onlineCollected * fee.rate);
     const reserved = roundMoney(recordedAmount + requestedAmount);
-    // Settlements pay out online payments only. Manual records stay in the fund totals.
-    const availableAmount = roundMoney(Math.max(0, onlineCollected - reserved));
+    // Settlements are fund-scoped: only confirmed contributions to this fund,
+    // minus amounts already reserved/paid out for this same fund.
+    const availableAmount = roundMoney(Math.max(0, collected - reserved));
+    const feeAmount = roundMoney(availableAmount * fee.rate);
 
     return {
       fund_id: fundId,
