@@ -271,7 +271,7 @@ export const contributionRepository = {
   }> {
     const { data, error } = await supabase
       .from('contributions')
-      .select('amount, channel')
+      .select('amount, channel, payment_method')
       .eq('fund_id', fundId)
       .eq('status', 'confirmed');
 
@@ -280,9 +280,13 @@ export const contributionRepository = {
     }
 
     return (data || []).reduce(
-      (acc, row: { amount: number; channel: string }) => {
+      (
+        acc,
+        row: { amount: number; channel: string; payment_method: string | null }
+      ) => {
         const amount = Number(row.amount) || 0;
-        if (row.channel === 'online') {
+        // Settlements use contributions marked Paystack; payments table is audit-only.
+        if (row.payment_method === 'Paystack') {
           acc.online += amount;
         } else {
           acc.offline += amount;
@@ -292,6 +296,21 @@ export const contributionRepository = {
       },
       { total: 0, online: 0, offline: 0 }
     );
+  },
+
+  async sumConfirmedPaystackByAccounts(accountIds: string[]): Promise<number> {
+    if (accountIds.length === 0) return 0;
+    const { data, error } = await supabase
+      .from('contributions')
+      .select('amount')
+      .in('account_id', accountIds)
+      .eq('status', 'confirmed')
+      .eq('payment_method', 'Paystack');
+
+    if (error) {
+      throw new Error(`Failed to sum Paystack contributions: ${error.message}`);
+    }
+    return (data || []).reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
   },
 
   async getTotalByMember(memberId: string): Promise<number> {

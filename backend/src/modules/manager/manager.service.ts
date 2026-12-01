@@ -1,5 +1,5 @@
 import { managerRepository } from './manager.repository.js';
-import { paymentRepository } from '../payment/payment.repository.js';
+import { contributionRepository } from '../contribution/contribution.repository.js';
 
 type ManagedAccount = Awaited<
   ReturnType<typeof managerRepository.findManagedAccounts>
@@ -36,7 +36,7 @@ export const managerService = {
       managerRepository.findExpenses(accountIds),
       managerRepository.findFunds(accountIds),
       managerRepository.findMembers(accountIds),
-      paymentRepository.sumSuccessfulContributionAmountByAccounts(accountIds),
+      contributionRepository.sumConfirmedPaystackByAccounts(accountIds),
     ]);
 
     const confirmed = contributions.filter((row: any) => row.status === 'confirmed');

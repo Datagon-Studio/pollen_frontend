@@ -6,7 +6,7 @@ import { getAdminFrontendUrl, getFrontendUrl } from '../../shared/utils/frontend
 import { fundRepository } from '../fund/fund.repository.js';
 import { fundSettlementService } from '../fund-settlement/fund-settlement.service.js';
 import { feeService } from '../payment/fee.service.js';
-import { paymentRepository } from '../payment/payment.repository.js';
+import { contributionRepository } from '../contribution/contribution.repository.js';
 import { settlementRepository } from '../settlement/settlement.repository.js';
 import {
   CreateSettlementRequestInput,
@@ -331,14 +331,14 @@ export const settlementRequestService = {
     const history = await hydrateHistory(
       await settlementRequestRepository.listHistory(requestId)
     );
-    const [fundCollected, fundDisbursed] = await Promise.all([
-      paymentRepository.sumSuccessfulContributionAmountByFund(row.fund_id),
+    const [breakdown, fundDisbursed] = await Promise.all([
+      contributionRepository.getConfirmedBreakdownByFund(row.fund_id),
       settlementRequestRepository.sumDisbursedForFund(row.fund_id),
     ]);
     return {
       ...view,
       history,
-      fund_collected: Math.round((Number(fundCollected) || 0) * 100) / 100,
+      fund_collected: Math.round((Number(breakdown.online) || 0) * 100) / 100,
       fund_disbursed: fundDisbursed,
     };
   },

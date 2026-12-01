@@ -199,7 +199,7 @@ export default function Settlements() {
         <StatCard
           title="Overall online payments"
           value={summaryLoading ? "..." : formatAmount(overallOnlinePayments)}
-          subtitle="Successful Paystack payments"
+          subtitle="Confirmed Paystack contributions"
           icon={TrendingUp}
           accentBorder
         />
