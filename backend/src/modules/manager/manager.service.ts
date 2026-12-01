@@ -1,4 +1,5 @@
 import { managerRepository } from './manager.repository.js';
+import { paymentRepository } from '../payment/payment.repository.js';
 
 type ManagedAccount = Awaited<
   ReturnType<typeof managerRepository.findManagedAccounts>
@@ -30,11 +31,12 @@ export const managerService = {
   async getDashboard(userId: string) {
     const accounts = await managerRepository.findManagedAccounts(userId);
     const accountIds = accounts.map((account) => account.account_id);
-    const [contributions, expenses, funds, members] = await Promise.all([
+    const [contributions, expenses, funds, members, overallOnlinePayments] = await Promise.all([
       managerRepository.findContributionAmounts(accountIds),
       managerRepository.findExpenses(accountIds),
       managerRepository.findFunds(accountIds),
       managerRepository.findMembers(accountIds),
+      paymentRepository.sumSuccessfulContributionAmountByAccounts(accountIds),
     ]);
 
     const confirmed = contributions.filter((row: any) => row.status === 'confirmed');
@@ -84,6 +86,7 @@ export const managerService = {
       totalAccounts: accounts.length,
       activeAccounts: accounts.filter((account) => account.status === 'active').length,
       overallCollected,
+      overallOnlinePayments: Math.round((Number(overallOnlinePayments) || 0) * 100) / 100,
       totalBalance: overallCollected - totalExpenses,
       collectedThisMonth: thisMonth.reduce(
         (sum: number, row: any) => sum + Number(row.amount || 0),

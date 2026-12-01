@@ -224,6 +224,21 @@ export const paymentRepository = {
     );
   },
 
+  async sumSuccessfulContributionAmountByAccounts(accountIds: string[]): Promise<number> {
+    if (accountIds.length === 0) return 0;
+    const { data, error } = await supabase
+      .from('payments')
+      .select('contribution_amount')
+      .in('account_id', accountIds)
+      .eq('status', 'successful');
+
+    throwOnError(error, 'Failed to sum successful payments for accounts');
+    return (data || []).reduce(
+      (sum, row) => sum + toNumber((row as { contribution_amount: unknown }).contribution_amount),
+      0
+    );
+  },
+
   async findStaleForReconciliation(options: {
     olderThanIso: string;
     limit: number;

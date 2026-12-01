@@ -328,11 +328,6 @@ export default function Contributions() {
       ),
     },
     {
-      key: "accountName",
-      header: "Account",
-      sortable: true,
-    },
-    {
       key: "fundName",
       header: "Fund",
       sortable: true,
@@ -524,7 +519,7 @@ export default function Contributions() {
     { id: "all", fundName: "All Funds" },
     ...funds.map((f) => ({
       id: f.fund_id,
-      fundName: `${f.fund_name} · ${f.account_name}`,
+      fundName: f.fund_name,
     })),
   ];
 
@@ -533,7 +528,6 @@ export default function Contributions() {
       const exportData = filteredContributions.map((contribution) => ({
         "Date Received": contribution.dateReceived,
         Member: contribution.memberName,
-        Account: contribution.accountName,
         Fund: contribution.fundName,
         Amount: contribution.amountValue.toFixed(2),
         Comment: contribution.comment || "—",

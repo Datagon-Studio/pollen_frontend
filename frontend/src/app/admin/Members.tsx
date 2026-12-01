@@ -202,8 +202,6 @@ export default function Members() {
         switch (column) {
           case "name":
             return member.full_name;
-          case "account_name":
-            return member.account_name;
           case "phone":
             return member.phone;
           case "membership_number":
@@ -371,15 +369,6 @@ export default function Members() {
           </div>
         );
       },
-    },
-    {
-      key: "account_name",
-      header: "Account",
-      render: (item: ManagerMember) => (
-        <span className="text-sm font-medium text-foreground">
-          {item.account_name}
-        </span>
-      ),
     },
   {
     key: "phone",
