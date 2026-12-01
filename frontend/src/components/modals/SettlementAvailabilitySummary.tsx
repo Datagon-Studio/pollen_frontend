@@ -41,21 +41,8 @@ export function SettlementAvailabilitySummary({
   const settlementFee = roundMoney(requested * feeRate);
   const amountToSettle = roundMoney(Math.max(0, requested - settlementFee));
 
-  const offline = Number(availability.offlineCollected) || 0;
-  const fundTotal = Number(availability.collected) || 0;
-
   return (
     <div className="rounded-md border border-border bg-muted/40 px-3 py-3 space-y-2 text-sm">
-      <div className="flex justify-between text-muted-foreground">
-        <span>Fund total</span>
-        <span>{formatAmount(fundTotal)}</span>
-      </div>
-      {offline > 0 && (
-        <div className="flex justify-between text-muted-foreground">
-          <span>Cash / manual (not withdrawable)</span>
-          <span>{formatAmount(offline)}</span>
-        </div>
-      )}
       <div className="flex justify-between text-muted-foreground">
         <span>Online payments</span>
         <span>{formatAmount(availability.onlineCollected)}</span>

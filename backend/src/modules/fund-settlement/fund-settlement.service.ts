@@ -10,6 +10,7 @@ import { fundSettlementRepository } from './fund-settlement.repository.js';
 import { settlementRequestRepository } from '../settlement-request/settlement-request.repository.js';
 import { fundService } from '../fund/fund.service.js';
 import { contributionRepository } from '../contribution/contribution.repository.js';
+import { paymentRepository } from '../payment/payment.repository.js';
 import { feeService } from '../payment/fee.service.js';
 import {
   AdminFundSettlementView,
@@ -98,20 +99,20 @@ export class FundSettlementService {
       throw new Error('Fund not found');
     }
 
-    const [breakdown, recordedAmount, requestedAmount] = await Promise.all([
+    const [breakdown, paystackOnline, recordedAmount, requestedAmount] = await Promise.all([
       contributionRepository.getConfirmedBreakdownByFund(fundId),
+      paymentRepository.sumSuccessfulContributionAmountByFund(fundId),
       fundSettlementRepository.getReservedAmountByFund(accountId, fundId, excludeSettlementId),
       settlementRequestRepository.sumReservedForFund(fundId),
     ]);
 
     const fee = await feeService.resolveSettlementForAccount(accountId);
     const collected = roundMoney(breakdown.total);
-    const onlineCollected = roundMoney(breakdown.online);
     const offlineCollected = roundMoney(breakdown.offline);
+    // Online payments = successful Paystack rows for this fund only.
+    const onlineCollected = roundMoney(paystackOnline);
     const feeAmount = roundMoney(onlineCollected * fee.rate);
     const reserved = roundMoney(recordedAmount + requestedAmount);
-    // Fund-scoped and online-only: confirmed Paystack contributions to this fund,
-    // minus amounts already reserved/paid out for this same fund.
     const availableAmount = roundMoney(Math.max(0, onlineCollected - reserved));
 
     return {

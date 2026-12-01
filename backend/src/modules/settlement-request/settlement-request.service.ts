@@ -3,10 +3,10 @@ import { env } from '../../env.js';
 import { auditService } from '../../shared/services/audit.service.js';
 import { postmarkService } from '../../shared/services/postmark.service.js';
 import { getAdminFrontendUrl, getFrontendUrl } from '../../shared/utils/frontend-url.js';
-import { contributionRepository } from '../contribution/contribution.repository.js';
 import { fundRepository } from '../fund/fund.repository.js';
 import { fundSettlementService } from '../fund-settlement/fund-settlement.service.js';
 import { feeService } from '../payment/fee.service.js';
+import { paymentRepository } from '../payment/payment.repository.js';
 import { settlementRepository } from '../settlement/settlement.repository.js';
 import {
   CreateSettlementRequestInput,
@@ -331,15 +331,14 @@ export const settlementRequestService = {
     const history = await hydrateHistory(
       await settlementRequestRepository.listHistory(requestId)
     );
-    const [breakdown, fundDisbursed] = await Promise.all([
-      contributionRepository.getConfirmedBreakdownByFund(row.fund_id),
+    const [fundCollected, fundDisbursed] = await Promise.all([
+      paymentRepository.sumSuccessfulContributionAmountByFund(row.fund_id),
       settlementRequestRepository.sumDisbursedForFund(row.fund_id),
     ]);
-    const fundCollected = breakdown.online;
     return {
       ...view,
       history,
-      fund_collected: fundCollected,
+      fund_collected: Math.round((Number(fundCollected) || 0) * 100) / 100,
       fund_disbursed: fundDisbursed,
     };
   },
