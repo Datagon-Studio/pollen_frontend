@@ -131,6 +131,8 @@ export const paymentService = {
           email: input.email,
           amount: amountInPesewas,
           currency: 'GHS',
+          // Ask Paystack to email its own receipt to the payer (if enabled on the Paystack dashboard).
+          send_notification: true,
           reference: `PH_${Date.now()}_${input.fund_id.substring(0, 8)}`,
           metadata: {
             account_id: input.account_id,

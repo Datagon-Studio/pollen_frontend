@@ -15,12 +15,31 @@ type ContributionSmsRecipient = {
   name: string;
 };
 
+type ContributionEmailRecipient = {
+  email: string;
+  name: string;
+};
+
 type CreateContributionOptions = {
   allowBelowFundMinimum?: boolean;
   allowInactiveFund?: boolean;
   allowInvalidMember?: boolean;
   smsRecipient?: ContributionSmsRecipient;
+  emailRecipient?: ContributionEmailRecipient;
 };
+
+function notificationChannel(config: { default_notification_channel?: string } | null): string {
+  // Missing config should still notify — default product behavior is both.
+  return config?.default_notification_channel || 'both';
+}
+
+function channelIncludesEmail(channel: string): boolean {
+  return channel === 'email' || channel === 'both';
+}
+
+function channelIncludesSms(channel: string): boolean {
+  return channel === 'sms' || channel === 'both';
+}
 
 /**
  * Send email notification to admins when a contribution is confirmed
@@ -36,13 +55,7 @@ type CreateContributionOptions = {
 async function sendContributionConfirmationEmail(contribution: Contribution): Promise<void> {
   try {
     const config = await configRepository.findByAccountId(contribution.account_id);
-    // Check if email notifications are enabled via default_notification_channel
-    const shouldSendEmail = config && (
-      config.default_notification_channel === 'email' || 
-      config.default_notification_channel === 'both'
-    );
-    
-    if (!shouldSendEmail) {
+    if (!channelIncludesEmail(notificationChannel(config))) {
       return;
     }
 
@@ -150,23 +163,159 @@ Thank you for using Pollean!
       `.trim();
     }
 
-    // Send emails to all admins
-    const emailPromises = admins
-      .filter(admin => admin.email) // Only send to admins with email
-      .map(admin => 
-        postmarkService.sendEmail(
-          admin.email,
-          subject,
-          htmlBody,
-          textBody,
-          'contribution-confirmed'
-        )
-      );
+    const recipients = admins
+      .map((admin) => admin.email?.trim())
+      .filter((email): email is string => Boolean(email));
 
-    await Promise.allSettled(emailPromises);
+    if (recipients.length === 0) {
+      console.warn(
+        `[Contribution] No admin emails for account ${contribution.account_id}; skipping admin confirmation email`
+      );
+      return;
+    }
+
+    const results = await Promise.allSettled(
+      recipients.map((email) =>
+        postmarkService.sendEmail(email, subject, htmlBody, textBody, 'contribution-confirmed')
+      )
+    );
+
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        console.error(`[Contribution] Admin email failed for ${recipients[index]}:`, result.reason);
+        return;
+      }
+      if (!result.value.success) {
+        console.error(
+          `[Contribution] Admin email failed for ${recipients[index]}:`,
+          result.value.error
+        );
+      }
+    });
   } catch (error) {
     // Don't fail contribution confirmation if email fails
     console.error('Error sending contribution confirmation emails:', error);
+  }
+}
+
+/**
+ * Send a receipt email to the contributor (member or Paystack payer).
+ * Paystack's own receipt is dashboard-controlled; Pollean always sends this when email is available.
+ */
+async function sendContributorReceiptEmail(
+  contribution: Contribution,
+  emailRecipient?: ContributionEmailRecipient
+): Promise<void> {
+  try {
+    const config = await configRepository.findByAccountId(contribution.account_id);
+    if (!channelIncludesEmail(notificationChannel(config))) {
+      return;
+    }
+
+    const member = contribution.member_id
+      ? await memberRepository.findById(contribution.member_id)
+      : null;
+    const to =
+      emailRecipient?.email?.trim() ||
+      member?.email?.trim() ||
+      '';
+    if (!to) {
+      console.warn(
+        `[Contribution] No contributor email for ${contribution.contribution_id}; skipping receipt`
+      );
+      return;
+    }
+
+    const account = await accountRepository.findByAccountId(contribution.account_id);
+    const fund = await fundRepository.findById(contribution.fund_id);
+    const { groupPageUrl } = await memberService.resolveAccountMessageContext(
+      contribution.account_id
+    );
+
+    const currencyCode = config?.currency_code || 'GHS';
+    const formattedAmount = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currencyCode,
+      currencyDisplay: 'code',
+    }).format(contribution.amount);
+    const transactionDate = new Date(contribution.date_received);
+    const formattedDate = new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(transactionDate);
+
+    const contributorName =
+      emailRecipient?.name?.trim() ||
+      member?.full_name?.trim() ||
+      'there';
+    const fundName = fund?.fund_name || 'your fund';
+    const accountName = account?.account_name || 'Pollean';
+    const paymentMethod =
+      contribution.payment_method ||
+      (contribution.channel === 'online' ? 'Paystack' : 'Manual');
+    const reference = contribution.payment_reference || '—';
+
+    const subject = `Payment receipt - ${formattedAmount} to ${fundName}`;
+    const htmlBody = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      </head>
+      <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #2563eb;">Payment received</h2>
+        <p>Hi ${contributorName},</p>
+        <p>We've received your contribution to <strong>${accountName}</strong>.</p>
+        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
+          <p style="margin: 5px 0;"><strong>Amount:</strong> ${formattedAmount}</p>
+          <p style="margin: 5px 0;"><strong>Fund:</strong> ${fundName}</p>
+          <p style="margin: 5px 0;"><strong>Payment method:</strong> ${paymentMethod}</p>
+          <p style="margin: 5px 0;"><strong>Date:</strong> ${formattedDate}</p>
+          <p style="margin: 5px 0;"><strong>Reference:</strong> ${reference}</p>
+          ${contribution.comment ? `<p style="margin: 5px 0;"><strong>Note:</strong> ${contribution.comment}</p>` : ''}
+        </div>
+        <p>Track your giving here: <a href="${groupPageUrl}">${groupPageUrl}</a></p>
+        <p style="margin-top: 20px;">Thank you!<br/>${accountName}<br/><span style="color:#6b7280;">Powered by Pollean</span></p>
+      </body>
+      </html>
+    `;
+    const textBody = `
+Payment received
+
+Hi ${contributorName},
+
+We've received your contribution to ${accountName}.
+
+Amount: ${formattedAmount}
+Fund: ${fundName}
+Payment method: ${paymentMethod}
+Date: ${formattedDate}
+Reference: ${reference}
+${contribution.comment ? `Note: ${contribution.comment}` : ''}
+
+Track your giving here: ${groupPageUrl}
+
+Thank you!
+${accountName}
+Powered by Pollean
+    `.trim();
+
+    const result = await postmarkService.sendEmail(
+      to,
+      subject,
+      htmlBody,
+      textBody,
+      'contributor-receipt'
+    );
+    if (!result.success) {
+      console.error(`[Contribution] Contributor receipt failed for ${to}:`, result.error);
+    }
+  } catch (error) {
+    console.error('Error sending contributor receipt email:', error);
   }
 }
 
@@ -183,6 +332,9 @@ async function sendContributionConfirmationSMS(
 ): Promise<void> {
   try {
     const config = await configRepository.findByAccountId(contribution.account_id);
+    if (!channelIncludesSms(notificationChannel(config))) {
+      return;
+    }
 
     const member = contribution.member_id
       ? await memberRepository.findById(contribution.member_id)
@@ -190,6 +342,9 @@ async function sendContributionConfirmationSMS(
 
     const phone = member?.phone?.trim() || smsRecipient?.phone?.trim();
     if (!phone) {
+      console.warn(
+        `[Contribution] No phone for contribution ${contribution.contribution_id}; skipping SMS`
+      );
       return;
     }
 
@@ -367,6 +522,7 @@ export const contributionService = {
     // Notify admins and contributor when contribution is confirmed
     if (contribution && contribution.status === 'confirmed') {
       await sendContributionConfirmationEmail(contribution);
+      await sendContributorReceiptEmail(contribution, options.emailRecipient);
       await sendContributionConfirmationSMS(contribution, options.smsRecipient);
     }
 
@@ -406,6 +562,7 @@ export const contributionService = {
     // Notify admins and contributor when contribution is confirmed
     if (contribution && !wasConfirmed && contribution.status === 'confirmed') {
       await sendContributionConfirmationEmail(contribution);
+      await sendContributorReceiptEmail(contribution);
       await sendContributionConfirmationSMS(contribution);
     }
 

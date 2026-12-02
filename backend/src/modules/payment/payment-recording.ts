@@ -32,16 +32,29 @@ export function resolveContributionAmount(
 }
 
 function buildPaystackSmsRecipient(
-  memberId: string | null,
   customerPhone: string | null | undefined,
   contributorName: string
 ): { phone: string; name: string } | undefined {
-  if (memberId || !customerPhone?.trim()) {
+  if (!customerPhone?.trim()) {
     return undefined;
   }
 
   return {
     phone: normalizePhone(customerPhone),
+    name: contributorName.trim() || 'there',
+  };
+}
+
+function buildPaystackEmailRecipient(
+  customerEmail: string | null | undefined,
+  contributorName: string
+): { email: string; name: string } | undefined {
+  if (!customerEmail?.trim()) {
+    return undefined;
+  }
+
+  return {
+    email: customerEmail.trim().toLowerCase(),
     name: contributorName.trim() || 'there',
   };
 }
@@ -200,7 +213,8 @@ export async function recordPaystackContribution(input: {
         allowBelowFundMinimum: true,
         allowInactiveFund: true,
         allowInvalidMember: true,
-        smsRecipient: buildPaystackSmsRecipient(memberId, customerPhone, contributorName),
+        smsRecipient: buildPaystackSmsRecipient(customerPhone, contributorName),
+        emailRecipient: buildPaystackEmailRecipient(customerEmail, contributorName),
       }
     );
 
