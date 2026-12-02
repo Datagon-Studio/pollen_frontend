@@ -491,10 +491,7 @@ export default function PublicSettings() {
         header: "Comment",
         sortValue: (item: Contribution) => item.comment || "",
         render: (item: Contribution) => (
-          <span
-            className="block max-w-[220px] truncate text-sm text-muted-foreground"
-            title={item.comment || undefined}
-          >
+          <span className="block min-w-[12rem] max-w-[24rem] whitespace-normal break-words text-sm text-foreground">
             {item.comment || "—"}
           </span>
         ),

@@ -813,10 +813,7 @@ export default function PublicGroupPage() {
         render: (item: Record<string, unknown>) => {
           const contribution = item as unknown as Contribution;
           return (
-            <span
-              className="block max-w-[220px] truncate text-sm text-muted-foreground"
-              title={contribution.comment || undefined}
-            >
+            <span className="block min-w-[12rem] max-w-[24rem] whitespace-normal break-words text-sm text-foreground">
               {contribution.comment || "—"}
             </span>
           );

@@ -342,7 +342,9 @@ export default function Contributions() {
       key: "comment",
       header: "Comment",
       render: (item: ContributionRow) => (
-        <span className="text-sm text-muted-foreground">{item.comment || "—"}</span>
+        <span className="block min-w-[12rem] max-w-[24rem] whitespace-normal break-words text-sm text-foreground">
+          {item.comment || "—"}
+        </span>
       ),
     },
     {
