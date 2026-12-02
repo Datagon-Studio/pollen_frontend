@@ -487,6 +487,19 @@ export default function PublicSettings() {
         ),
       },
       {
+        key: "comment",
+        header: "Comment",
+        sortValue: (item: Contribution) => item.comment || "",
+        render: (item: Contribution) => (
+          <span
+            className="block max-w-[220px] truncate text-sm text-muted-foreground"
+            title={item.comment || undefined}
+          >
+            {item.comment || "—"}
+          </span>
+        ),
+      },
+      {
         key: "status",
         header: "Status",
         sortValue: (item: Contribution) => item.status,
