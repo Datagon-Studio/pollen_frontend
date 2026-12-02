@@ -110,6 +110,7 @@ export const paymentService = {
 
       // custom_fields appear on Paystack checkout, dashboard, and email receipts.
       const customFields = [
+        { display_name: 'System', variable_name: 'system', value: 'Pollean' },
         { display_name: 'Group', variable_name: 'group_name', value: accountName },
         { display_name: 'Fund', variable_name: 'fund_name', value: fundName },
         { display_name: 'Fund ID', variable_name: 'fund_id', value: input.fund_id },
@@ -133,6 +134,7 @@ export const paymentService = {
           currency: 'GHS',
           reference: `PH_${Date.now()}_${input.fund_id.substring(0, 8)}`,
           metadata: {
+            system: 'Pollean',
             account_id: input.account_id,
             account_name: accountName,
             fund_id: input.fund_id,
@@ -173,6 +175,7 @@ export const paymentService = {
             charged_amount: chargedAmount,
             currency: 'GHS',
             metadata: {
+              system: 'Pollean',
               account_id: input.account_id,
               account_name: accountName,
               fund_id: input.fund_id,
