@@ -555,6 +555,11 @@ export default function Contributions() {
 
   const handleExportToExcel = () => {
     try {
+      if (!startDate && !endDate) {
+        throw new Error("Select a From/To date range before exporting");
+      }
+
+      // Export only rows in the selected date range (and current filters).
       const exportData = filteredContributions.map((contribution) => ({
         "Date Received": contribution.dateReceived,
         Member: contribution.memberName,
@@ -567,7 +572,7 @@ export default function Contributions() {
       }));
 
       if (exportData.length === 0) {
-        throw new Error("No contributions to export");
+        throw new Error("No contributions in the selected date range");
       }
 
       const headers = Object.keys(exportData[0]);
@@ -577,8 +582,14 @@ export default function Contributions() {
         return `"${escaped}"`;
       };
 
+      const rangeLabel = [
+        startDate ? format(startDate, "yyyy-MM-dd") : "start",
+        endDate ? format(endDate, "yyyy-MM-dd") : "end",
+      ].join("_to_");
+
       const csvRows = [
         `Currency,${currencyCode}`,
+        `Date range,${startDate ? format(startDate, "yyyy-MM-dd") : "—"},${endDate ? format(endDate, "yyyy-MM-dd") : "—"}`,
         headers.join(","),
         ...exportData.map((row) =>
           headers
@@ -597,7 +608,7 @@ export default function Contributions() {
       link.href = url;
       link.setAttribute(
         "download",
-        `contributions_${format(new Date(), "yyyy-MM-dd")}.csv`
+        `contributions_${rangeLabel}.csv`
       );
       document.body.appendChild(link);
       link.click();
@@ -606,7 +617,7 @@ export default function Contributions() {
 
       toast({
         title: "Export Successful",
-        description: `Exported ${exportData.length} contributions`,
+        description: `Exported ${exportData.length} contributions for ${rangeLabel.replace(/_/g, " ")}`,
       });
     } catch (error) {
       toast({
@@ -631,7 +642,12 @@ export default function Contributions() {
               variant="outline" 
               size="sm" 
               onClick={handleExportToExcel}
-              disabled={filteredContributions.length === 0}
+              disabled={(!startDate && !endDate) || filteredContributions.length === 0}
+              title={
+                !startDate && !endDate
+                  ? "Select a From/To date range to export"
+                  : undefined
+              }
             >
               <Download className="h-4 w-4 mr-2" />
               Export Excel
