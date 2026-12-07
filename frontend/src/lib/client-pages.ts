@@ -3,7 +3,6 @@ export const CLIENT_PAGES = [
   { id: "members", href: "/members", label: "Members" },
   { id: "funds", href: "/funds", label: "Funds" },
   { id: "contributions", href: "/contributions", label: "Contributions" },
-  { id: "expenses", href: "/expenses", label: "Expenses" },
   { id: "settlements", href: "/settlements", label: "Settlements" },
   { id: "public-settings", href: "/public-settings", label: "Public settings" },
   { id: "reports", href: "/reports", label: "Reports" },
@@ -20,13 +19,12 @@ export function defaultPagesForRole(role: string | null): ClientPageId[] {
       "members",
       "funds",
       "contributions",
-      "expenses",
       "settlements",
       "reports",
     ];
   }
   if (role === "collector") {
-    return ["dashboard", "members", "contributions", "expenses"];
+    return ["dashboard", "members", "contributions"];
   }
   return CLIENT_PAGES.map((page) => page.id);
 }

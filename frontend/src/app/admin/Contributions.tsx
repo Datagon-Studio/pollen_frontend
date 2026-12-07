@@ -15,14 +15,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { HandCoins, Search, Download, MoreHorizontal, Check, X, FolderOpen, Monitor, User, Trash2, Clock, RotateCcw } from "lucide-react";
-import { format } from "date-fns";
+import { HandCoins, Search, Download, MoreHorizontal, Check, X, FolderOpen, Monitor, User, Trash2, Clock, RotateCcw, CalendarIcon } from "lucide-react";
+import { format, startOfDay, endOfDay, isWithinInterval } from "date-fns";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
 import { RecordContributionModal } from "@/components/modals/RecordContributionModal";
 import { EditContributionModal } from "@/components/modals/EditContributionModal";
 import { DeleteContributionModal } from "@/components/modals/DeleteContributionModal";
@@ -104,6 +106,8 @@ export default function Contributions() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("all");
   const [fundFilter, setFundFilter] = useState("all");
+  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
+  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [showRecordContribution, setShowRecordContribution] = useState(false);
   const [editingContribution, setEditingContribution] = useState<ContributionWithDetails | null>(null);
   const [deletingContribution, setDeletingContribution] = useState<ContributionWithDetails | null>(null);
@@ -477,13 +481,28 @@ export default function Contributions() {
       const matchesSearch =
         c.memberName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         c.fundName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        c.accountName.toLowerCase().includes(searchQuery.toLowerCase());
+        c.accountName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (c.comment || "").toLowerCase().includes(searchQuery.toLowerCase());
       const matchesTab =
         activeTab === "all" ||
         (activeTab === "pending" && c.status === "pending") ||
         (activeTab === "confirmed" && c.status === "confirmed");
       const matchesFund = fundFilter === "all" || c.fundId === fundFilter;
-      return matchesSearch && matchesTab && matchesFund;
+
+      let matchesDate = true;
+      if (startDate || endDate) {
+        let rangeStart = startDate ? startOfDay(startDate) : new Date(0);
+        let rangeEnd = endDate ? endOfDay(endDate) : new Date(8640000000000000);
+        if (rangeStart > rangeEnd) {
+          [rangeStart, rangeEnd] = [rangeEnd, rangeStart];
+        }
+        matchesDate = isWithinInterval(c.dateValue, {
+          start: rangeStart,
+          end: rangeEnd,
+        });
+      }
+
+      return matchesSearch && matchesTab && matchesFund && matchesDate;
     });
 
     // Apply sorting
@@ -492,12 +511,21 @@ export default function Contributions() {
     }
 
     return filtered;
-  }, [contributionRows, searchQuery, activeTab, fundFilter, sortColumn, sortDirection]);
+  }, [
+    contributionRows,
+    searchQuery,
+    activeTab,
+    fundFilter,
+    startDate,
+    endDate,
+    sortColumn,
+    sortDirection,
+  ]);
 
   const contributionsPagination = usePagination(
     filteredContributions,
     12,
-    `${activeTab}|${searchQuery}|${fundFilter}|${sortColumn}|${sortDirection}`
+    `${activeTab}|${searchQuery}|${fundFilter}|${startDate?.toISOString() ?? ""}|${endDate?.toISOString() ?? ""}|${sortColumn}|${sortDirection}`
   );
 
   const pendingCount = contributions.filter((c) => c.status === "pending").length;
@@ -689,7 +717,7 @@ export default function Contributions() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex gap-3">
+          <div className="flex flex-wrap gap-3">
             {/* Fund Filter */}
             <Select value={fundFilter} onValueChange={setFundFilter}>
               <SelectTrigger className="w-[180px]">
@@ -710,6 +738,62 @@ export default function Contributions() {
                 )}
               </SelectContent>
             </Select>
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
+                  <CalendarIcon className="h-4 w-4 mr-2" />
+                  {startDate ? format(startDate, "PPP") : "From date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                <Calendar
+                  mode="single"
+                  selected={startDate}
+                  onSelect={(date) => setStartDate(date ? startOfDay(date) : undefined)}
+                  initialFocus
+                  className="p-3 pointer-events-auto"
+                />
+              </PopoverContent>
+            </Popover>
+            {startDate && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setStartDate(undefined)}
+                className="h-9 w-9 p-0"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
+
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
+                  <CalendarIcon className="h-4 w-4 mr-2" />
+                  {endDate ? format(endDate, "PPP") : "To date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                <Calendar
+                  mode="single"
+                  selected={endDate}
+                  onSelect={(date) => setEndDate(date ? startOfDay(date) : undefined)}
+                  initialFocus
+                  className="p-3 pointer-events-auto"
+                />
+              </PopoverContent>
+            </Popover>
+            {endDate && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setEndDate(undefined)}
+                className="h-9 w-9 p-0"
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            )}
 
             <div className="relative w-full sm:w-64">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

@@ -14,7 +14,6 @@ import Index from "./app/Index";
 import Members from "./app/admin/Members";
 import Funds from "./app/admin/Funds";
 import Contributions from "./app/admin/Contributions";
-import Expenses from "./app/admin/Expenses";
 import Settlements from "./app/admin/Settlements";
 import PublicSettings from "./app/admin/PublicSettings";
 import PublicGroupLanding from "./app/public/PublicGroupLanding";
@@ -177,14 +176,7 @@ const AppRoutes = () => {
           </VisibleRoute>
         }
       />
-      <Route
-        path="/expenses"
-        element={
-          <VisibleRoute page="expenses">
-            <Expenses />
-          </VisibleRoute>
-        }
-      />
+      <Route path="/expenses" element={<Navigate to="/contributions" replace />} />
       <Route
         path="/settlements"
         element={
