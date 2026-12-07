@@ -106,11 +106,11 @@ export class FundSettlementService {
 
     const fee = await feeService.resolveSettlementForAccount(accountId);
     const collected = roundMoney(breakdown.total);
-    const onlineCollected = roundMoney(breakdown.online);
     const offlineCollected = roundMoney(breakdown.offline);
+    // Online = confirmed contributions with payment_method Paystack (payments table is audit-only).
+    const onlineCollected = roundMoney(breakdown.online);
     const feeAmount = roundMoney(onlineCollected * fee.rate);
     const reserved = roundMoney(recordedAmount + requestedAmount);
-    // Settlements pay out online payments only. Manual records stay in the fund totals.
     const availableAmount = roundMoney(Math.max(0, onlineCollected - reserved));
 
     return {

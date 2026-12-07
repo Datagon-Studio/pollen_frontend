@@ -110,6 +110,7 @@ export const paymentService = {
 
       // custom_fields appear on Paystack checkout, dashboard, and email receipts.
       const customFields = [
+        { display_name: 'System', variable_name: 'system', value: 'Pollean' },
         { display_name: 'Group', variable_name: 'group_name', value: accountName },
         { display_name: 'Fund', variable_name: 'fund_name', value: fundName },
         { display_name: 'Fund ID', variable_name: 'fund_id', value: input.fund_id },
@@ -135,6 +136,7 @@ export const paymentService = {
           send_notification: true,
           reference: `PH_${Date.now()}_${input.fund_id.substring(0, 8)}`,
           metadata: {
+            system: 'Pollean',
             account_id: input.account_id,
             account_name: accountName,
             fund_id: input.fund_id,
@@ -175,6 +177,7 @@ export const paymentService = {
             charged_amount: chargedAmount,
             currency: 'GHS',
             metadata: {
+              system: 'Pollean',
               account_id: input.account_id,
               account_name: accountName,
               fund_id: input.fund_id,
@@ -201,7 +204,13 @@ export const paymentService = {
           reference,
           accountId: input.account_id,
           fundId: input.fund_id,
+          fundName,
           amount: contributionAmount,
+          memberId: input.member_id || null,
+          memberName: contributorName,
+          contributorName,
+          email: input.email,
+          phone: input.phone || null,
           ipAddress: input.requestContext?.ipAddress,
           userAgent: input.requestContext?.userAgent,
         });
@@ -393,15 +402,17 @@ export const paymentService = {
         }
 
         const payment = await paymentRepository.findByReference(reference);
-        const paystackStatus = String(data?.status || event).toLowerCase();
+        const paystackStatus = String(data?.status || 'failed').toLowerCase();
+        const ourStatus =
+          paystackStatus === 'abandoned' ? 'abandoned' : 'failed';
         const failMessage =
           (typeof data?.gateway_response === 'string' && data.gateway_response) ||
           (typeof data?.message === 'string' && data.message) ||
-          `Paystack event: ${event}`;
+          `Paystack event: ${event} (${paystackStatus})`;
 
         if (payment && payment.status !== 'successful') {
           await paymentRepository.update(payment.payment_id, {
-            status: 'failed',
+            status: ourStatus,
             paystack_status: paystackStatus,
             last_error: failMessage,
             webhook_received_at: payment.webhook_received_at || new Date().toISOString(),
@@ -413,6 +424,10 @@ export const paymentService = {
         await auditService.logPaymentFailed({
           reference,
           accountId: payment?.account_id ?? null,
+          fundId: payment?.fund_id ?? null,
+          memberId: payment?.member_id ?? null,
+          memberName: payment?.contributor_name ?? null,
+          contributorName: payment?.contributor_name ?? null,
           source: 'webhook',
           error: failMessage,
         });

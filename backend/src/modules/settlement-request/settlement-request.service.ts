@@ -3,10 +3,10 @@ import { env } from '../../env.js';
 import { auditService } from '../../shared/services/audit.service.js';
 import { postmarkService } from '../../shared/services/postmark.service.js';
 import { getAdminFrontendUrl, getFrontendUrl } from '../../shared/utils/frontend-url.js';
-import { contributionRepository } from '../contribution/contribution.repository.js';
 import { fundRepository } from '../fund/fund.repository.js';
 import { fundSettlementService } from '../fund-settlement/fund-settlement.service.js';
 import { feeService } from '../payment/fee.service.js';
+import { contributionRepository } from '../contribution/contribution.repository.js';
 import { settlementRepository } from '../settlement/settlement.repository.js';
 import {
   CreateSettlementRequestInput,
@@ -335,11 +335,10 @@ export const settlementRequestService = {
       contributionRepository.getConfirmedBreakdownByFund(row.fund_id),
       settlementRequestRepository.sumDisbursedForFund(row.fund_id),
     ]);
-    const fundCollected = breakdown.online;
     return {
       ...view,
       history,
-      fund_collected: fundCollected,
+      fund_collected: Math.round((Number(breakdown.online) || 0) * 100) / 100,
       fund_disbursed: fundDisbursed,
     };
   },

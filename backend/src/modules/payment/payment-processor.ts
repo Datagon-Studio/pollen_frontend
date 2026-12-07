@@ -69,19 +69,23 @@ function terminalFromPaystack(
   paystackStatus: string,
   createdAt: string
 ): PaymentStatus | null {
+  // Mirror Paystack's own terminal states so the admin list can distinguish them.
   if (paystackStatus === 'failed') return 'failed';
+  if (paystackStatus === 'abandoned') return 'abandoned';
 
   const age = ageMs(createdAt);
-  if (paystackStatus === 'abandoned' && age >= ABANDON_AFTER_MS) {
-    return 'abandoned';
-  }
+  // Stuck checkout attempts with no terminal Paystack status eventually expire.
   if (
     age >= EXPIRE_AFTER_MS &&
-    (paystackStatus === 'abandoned' ||
-      paystackStatus === 'pending' ||
+    (paystackStatus === 'pending' ||
       paystackStatus === 'ongoing' ||
-      paystackStatus === 'processing')
+      paystackStatus === 'processing' ||
+      paystackStatus === 'queued')
   ) {
+    return 'abandoned';
+  }
+  // Short-lived abandoned-looking states still pending confirmation.
+  if (age >= ABANDON_AFTER_MS && paystackStatus === 'ongoing') {
     return 'abandoned';
   }
   return null;
@@ -243,6 +247,10 @@ export async function processPaymentByReference(
     await auditService.logPaymentFailed({
       reference,
       accountId: payment?.account_id,
+      fundId: payment?.fund_id,
+      memberId: payment?.member_id,
+      memberName: payment?.contributor_name,
+      contributorName: payment?.contributor_name,
       source,
       error: message,
       ipAddress: requestContext?.ipAddress,
@@ -292,7 +300,9 @@ export async function processPaymentByReference(
       ? terminalFromPaystack(paystackStatus, payment.created_at)
       : paystackStatus === 'failed'
         ? 'failed'
-        : null;
+        : paystackStatus === 'abandoned'
+          ? 'abandoned'
+          : null;
 
     if (payment && terminal && payment.status !== 'successful') {
       payment = await paymentRepository.update(payment.payment_id, {
@@ -305,6 +315,10 @@ export async function processPaymentByReference(
     await auditService.logPaymentFailed({
       reference,
       accountId: payment?.account_id,
+      fundId: payment?.fund_id,
+      memberId: payment?.member_id,
+      memberName: payment?.contributor_name,
+      contributorName: payment?.contributor_name,
       source,
       error: errorMessage,
       ipAddress: requestContext?.ipAddress,
@@ -329,6 +343,11 @@ export async function processPaymentByReference(
     reference,
     accountId,
     amount: payment?.contribution_amount ?? chargedAmount,
+    fundId: payment?.fund_id || (metadata.fund_id ? String(metadata.fund_id) : null),
+    fundName: metadata.fund_name ? String(metadata.fund_name) : null,
+    memberId: payment?.member_id || (metadata.member_id ? String(metadata.member_id) : null),
+    memberName: payment?.contributor_name || (metadata.name ? String(metadata.name) : null),
+    contributorName: payment?.contributor_name || (metadata.name ? String(metadata.name) : null),
     source,
     ipAddress: requestContext?.ipAddress,
     userAgent: requestContext?.userAgent,

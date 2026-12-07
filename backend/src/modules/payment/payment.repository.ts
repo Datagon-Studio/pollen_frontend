@@ -206,6 +206,39 @@ export const paymentRepository = {
     return counts;
   },
 
+  /**
+   * Sum contribution amounts from successful Paystack payments for one fund.
+   * Used for settlement withdrawable balance (online/Paystack only).
+   */
+  async sumSuccessfulContributionAmountByFund(fundId: string): Promise<number> {
+    const { data, error } = await supabase
+      .from('payments')
+      .select('contribution_amount')
+      .eq('fund_id', fundId)
+      .eq('status', 'successful');
+
+    throwOnError(error, 'Failed to sum successful payments for fund');
+    return (data || []).reduce(
+      (sum, row) => sum + toNumber((row as { contribution_amount: unknown }).contribution_amount),
+      0
+    );
+  },
+
+  async sumSuccessfulContributionAmountByAccounts(accountIds: string[]): Promise<number> {
+    if (accountIds.length === 0) return 0;
+    const { data, error } = await supabase
+      .from('payments')
+      .select('contribution_amount')
+      .in('account_id', accountIds)
+      .eq('status', 'successful');
+
+    throwOnError(error, 'Failed to sum successful payments for accounts');
+    return (data || []).reduce(
+      (sum, row) => sum + toNumber((row as { contribution_amount: unknown }).contribution_amount),
+      0
+    );
+  },
+
   async findStaleForReconciliation(options: {
     olderThanIso: string;
     limit: number;

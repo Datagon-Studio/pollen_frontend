@@ -15,7 +15,7 @@ export interface DashboardStats {
 export interface MonthlyData {
   month: string;
   contributions: number;
-  expenses: number;
+  settlements: number;
 }
 
 export interface FundBreakdown {
@@ -37,7 +37,7 @@ export interface ExpensesSummary {
 
 export interface NetPosition {
   totalContributions: number;
-  totalExpenses: number;
+  totalSettlements: number;
   netPosition: number;
   trend: number;
 }

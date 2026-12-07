@@ -692,11 +692,11 @@ export default function PublicGroupPage() {
         publicFunds.find((f) => f.fund_id === contribution.fund_id)
           ?.fund_name ||
         contribution.fund_id;
+      const query = contributionSearch.toLowerCase();
       const matchesSearch =
-        fundName.toLowerCase().includes(contributionSearch.toLowerCase()) ||
-        contribution.amount
-          .toString()
-          .includes(contributionSearch.toLowerCase());
+        fundName.toLowerCase().includes(query) ||
+        contribution.amount.toString().includes(query) ||
+        (contribution.comment || "").toLowerCase().includes(query);
       const matchesFund =
         contributionFundFilter === "all" || fundName === contributionFundFilter;
       const matchesStatus =
@@ -801,6 +801,20 @@ export default function PublicGroupPage() {
           return (
             <span className="text-foreground">
               {prefix}{contribution.amount.toFixed(2)}
+            </span>
+          );
+        },
+      },
+      {
+        key: "comment",
+        header: "Comment",
+        sortValue: (item: Record<string, unknown>) =>
+          (item as unknown as Contribution).comment || "",
+        render: (item: Record<string, unknown>) => {
+          const contribution = item as unknown as Contribution;
+          return (
+            <span className="block min-w-[12rem] max-w-[24rem] whitespace-normal break-words text-sm text-foreground">
+              {contribution.comment || "—"}
             </span>
           );
         },

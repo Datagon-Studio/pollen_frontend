@@ -85,7 +85,8 @@ class AuditService {
     ipAddress?: string,
     userAgent?: string,
     success: boolean = true,
-    error?: string
+    error?: string,
+    member?: { memberId?: string | null; memberName?: string | null }
   ): Promise<void> {
     await this.log({
       actionType: 'OTP_SENT',
@@ -93,8 +94,11 @@ class AuditService {
       userId: userId || null,
       accountId,
       entityType: 'member',
+      entityId: member?.memberId || null,
       actionDetails: {
         phone: phone.replace(/(\d{3})\d+(\d{4})/, '$1****$2'), // Mask phone number
+        member_id: member?.memberId ?? null,
+        member_name: member?.memberName || undefined,
       },
       ipAddress,
       userAgent,
@@ -113,7 +117,8 @@ class AuditService {
     ipAddress?: string,
     userAgent?: string,
     success: boolean = true,
-    error?: string
+    error?: string,
+    member?: { memberId?: string | null; memberName?: string | null }
   ): Promise<void> {
     await this.log({
       actionType: 'OTP_VERIFIED',
@@ -121,8 +126,11 @@ class AuditService {
       userId: userId || null,
       accountId,
       entityType: 'member',
+      entityId: member?.memberId || null,
       actionDetails: {
         phone: phone.replace(/(\d{3})\d+(\d{4})/, '$1****$2'), // Mask phone number
+        member_id: member?.memberId ?? null,
+        member_name: member?.memberName || undefined,
       },
       ipAddress,
       userAgent,
@@ -337,10 +345,17 @@ class AuditService {
     reference: string;
     accountId: string;
     fundId: string;
+    fundName?: string | null;
     amount: number;
+    memberId?: string | null;
+    memberName?: string | null;
+    contributorName?: string | null;
+    email?: string | null;
+    phone?: string | null;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<void> {
+    const payerName = input.memberName || input.contributorName || null;
     await this.log({
       actionType: 'PAYMENT_INITIALIZED',
       actionCategory: 'PAYMENT',
@@ -349,7 +364,13 @@ class AuditService {
       entityId: input.reference,
       actionDetails: {
         fund_id: input.fundId,
+        fund_name: input.fundName || undefined,
         amount: input.amount,
+        member_id: input.memberId ?? null,
+        member_name: payerName || undefined,
+        contributor_name: input.contributorName || undefined,
+        email: input.email || undefined,
+        phone: input.phone || undefined,
       },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
@@ -364,10 +385,16 @@ class AuditService {
     reference: string;
     accountId?: string | null;
     amount: number;
+    fundId?: string | null;
+    fundName?: string | null;
+    memberId?: string | null;
+    memberName?: string | null;
+    contributorName?: string | null;
     source: 'verify' | 'webhook' | 'reconcile' | 'admin';
     ipAddress?: string;
     userAgent?: string;
   }): Promise<void> {
+    const payerName = input.memberName || input.contributorName || null;
     await this.log({
       actionType: 'PAYMENT_VERIFIED',
       actionCategory: 'PAYMENT',
@@ -377,6 +404,11 @@ class AuditService {
       actionDetails: {
         amount: input.amount,
         source: input.source,
+        fund_id: input.fundId || undefined,
+        fund_name: input.fundName || undefined,
+        member_id: input.memberId ?? null,
+        member_name: payerName || undefined,
+        contributor_name: input.contributorName || undefined,
       },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,
@@ -460,11 +492,17 @@ class AuditService {
   async logPaymentFailed(input: {
     reference: string;
     accountId?: string | null;
+    fundId?: string | null;
+    fundName?: string | null;
+    memberId?: string | null;
+    memberName?: string | null;
+    contributorName?: string | null;
     source: 'verify' | 'webhook' | 'reconcile' | 'admin';
     error: string;
     ipAddress?: string;
     userAgent?: string;
   }): Promise<void> {
+    const payerName = input.memberName || input.contributorName || null;
     await this.log({
       actionType: 'PAYMENT_FAILED',
       actionCategory: 'PAYMENT',
@@ -473,6 +511,11 @@ class AuditService {
       entityId: input.reference,
       actionDetails: {
         source: input.source,
+        fund_id: input.fundId || undefined,
+        fund_name: input.fundName || undefined,
+        member_id: input.memberId ?? null,
+        member_name: payerName || undefined,
+        contributor_name: input.contributorName || undefined,
       },
       ipAddress: input.ipAddress,
       userAgent: input.userAgent,

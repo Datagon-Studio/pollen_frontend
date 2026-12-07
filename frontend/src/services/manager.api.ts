@@ -9,6 +9,8 @@ export interface ManagerDashboardStats {
   totalAccounts: number;
   activeAccounts: number;
   overallCollected: number;
+  /** Confirmed contributions with payment_method Paystack across managed accounts. */
+  overallOnlinePayments?: number;
   totalBalance: number;
   collectedThisMonth: number;
   monthContributions: number;

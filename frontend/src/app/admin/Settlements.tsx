@@ -12,10 +12,10 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
-  Send,
   RotateCcw,
   TrendingUp,
   Banknote,
+  Wallet,
 } from "lucide-react";
 import { format } from "date-fns";
 import { useAuth } from "@/hooks/useAuth";
@@ -63,7 +63,7 @@ export default function Settlements() {
   const [statusFilter, setStatusFilter] = useState<"all" | SettlementRequestStatus>("all");
   const [search, setSearch] = useState("");
   const [currencyCode, setCurrencyCode] = useState("GHS");
-  const [overallIncome, setOverallIncome] = useState(0);
+  const [overallOnlinePayments, setOverallOnlinePayments] = useState(0);
   const [recordedDisbursed, setRecordedDisbursed] = useState(0);
   const [recordedDisbursedCount, setRecordedDisbursedCount] = useState(0);
   const [summaryLoading, setSummaryLoading] = useState(true);
@@ -98,14 +98,16 @@ export default function Settlements() {
         const paidOut = settlements.filter(
           (settlement) => !settlement.is_archived && settlement.status === "successful"
         );
-        setOverallIncome(Number(dashboard.overallCollected) || 0);
+        setOverallOnlinePayments(
+          Number(dashboard.overallOnlinePayments ?? dashboard.overallCollected) || 0
+        );
         setRecordedDisbursed(
           paidOut.reduce((sum, settlement) => sum + Number(settlement.amount), 0)
         );
         setRecordedDisbursedCount(paidOut.length);
       })
       .catch(() => {
-        setOverallIncome(0);
+        setOverallOnlinePayments(0);
         setRecordedDisbursed(0);
         setRecordedDisbursedCount(0);
       })
@@ -160,8 +162,9 @@ export default function Settlements() {
       .reduce((sum, request) => sum + Number(request.amount), 0);
 
   const disbursedRequestCount = requests.filter((item) => item.status === "disbursed").length;
-  const totalDisbursedBalance = amountFor("disbursed") + recordedDisbursed;
-  const totalDisbursedCount = disbursedRequestCount + recordedDisbursedCount;
+  const totalSettled = amountFor("disbursed") + recordedDisbursed;
+  const totalSettledCount = disbursedRequestCount + recordedDisbursedCount;
+  const onlineBalance = Math.max(0, overallOnlinePayments - totalSettled);
 
   const formatAmount = (amount: number) =>
     `${getCurrencyPrefix(currencyCode)}${amount.toLocaleString(undefined, {
@@ -194,28 +197,28 @@ export default function Settlements() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
         <StatCard
-          title="Overall income"
-          value={summaryLoading ? "..." : formatAmount(overallIncome)}
-          subtitle="Confirmed contributions"
+          title="Overall online payments"
+          value={summaryLoading ? "..." : formatAmount(overallOnlinePayments)}
+          subtitle="Confirmed Paystack contributions"
           icon={TrendingUp}
           accentBorder
         />
         <StatCard
-          title="Total disbursed balance"
-          value={summaryLoading || loading ? "..." : formatAmount(totalDisbursedBalance)}
+          title="Total settled"
+          value={summaryLoading || loading ? "..." : formatAmount(totalSettled)}
           subtitle={
             summaryLoading || loading
               ? "..."
-              : `${totalDisbursedCount} completed payout${totalDisbursedCount === 1 ? "" : "s"}`
+              : `${totalSettledCount} completed payout${totalSettledCount === 1 ? "" : "s"}`
           }
           icon={Banknote}
           accentBorder
         />
         <StatCard
-          title="Pending"
-          value={formatAmount(amountFor("pending"))}
-          subtitle={`${requests.filter((item) => item.status === "pending").length} requests`}
-          icon={Clock}
+          title="Balance"
+          value={summaryLoading || loading ? "..." : formatAmount(onlineBalance)}
+          subtitle="Online payments minus total settled"
+          icon={Wallet}
           accentBorder
         />
         <StatCard
@@ -233,10 +236,10 @@ export default function Settlements() {
           accentBorder
         />
         <StatCard
-          title="Disbursed"
-          value={formatAmount(amountFor("disbursed"))}
-          subtitle={`${requests.filter((item) => item.status === "disbursed").length} payouts`}
-          icon={Send}
+          title="Pending"
+          value={formatAmount(amountFor("pending"))}
+          subtitle={`${requests.filter((item) => item.status === "pending").length} requests`}
+          icon={Clock}
           accentBorder
         />
       </div>

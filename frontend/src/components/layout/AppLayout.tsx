@@ -14,11 +14,12 @@ import {
   Shield,
   Menu,
   X,
-  ChevronRight,
   LogOut,
   Moon,
   Sun,
   User,
+  PanelLeft,
+  PanelLeftClose,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
@@ -36,6 +37,8 @@ import { BrandFullLogo, BrandSymbol, BrandLogo } from "@/components/ui/brand";
 import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/lib/supabase";
 import { CLIENT_PAGES } from "@/lib/client-pages";
+
+const SIDEBAR_COLLAPSED_KEY = "pollean-group-sidebar-collapsed";
 
 interface NavItem {
   label: string;
@@ -77,7 +80,10 @@ export function AppLayout({ children }: AppLayoutProps) {
   const { theme, setTheme } = useTheme();
   const location = useLocation();
   const navigate = useNavigate();
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) !== "1";
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, logout } = useAuth();
   const {
@@ -246,6 +252,10 @@ export function AppLayout({ children }: AppLayoutProps) {
     setTheme(isDarkTheme ? "light" : "dark");
   };
 
+  useEffect(() => {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, sidebarOpen ? "0" : "1");
+  }, [sidebarOpen]);
+
   return (
     <div className="min-h-screen bg-background">
       {/* Mobile header */}
@@ -317,7 +327,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         <div
           className={cn(
             "relative h-[101px] flex items-center border-b border-border",
-            sidebarOpen ? "justify-between px-4" : "justify-center px-4",
+            sidebarOpen ? "justify-between px-4" : "justify-center px-2",
           )}
         >
           {sidebarOpen && (
@@ -329,21 +339,22 @@ export function AppLayout({ children }: AppLayoutProps) {
             </Link>
           )}
           <button
+            type="button"
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="hidden lg:flex p-1.5 hover:bg-secondary rounded-md"
+            className="hidden lg:flex h-8 w-8 items-center justify-center hover:bg-secondary rounded-md text-muted-foreground hover:text-foreground"
             aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
           >
-            <ChevronRight
-              className={cn(
-                "h-4 w-4 text-muted-foreground transition-transform",
-                !sidebarOpen && "rotate-180",
-              )}
-            />
+            {sidebarOpen ? (
+              <PanelLeftClose className="h-4 w-4" />
+            ) : (
+              <PanelLeft className="h-4 w-4" />
+            )}
           </button>
         </div>
 
         {/* Navigation */}
-        <nav className="p-3 space-y-1">
+        <nav className={cn("space-y-1", sidebarOpen ? "p-3" : "p-1.5")}>
           {!roleKnown &&
             Array.from({ length: sidebarOpen ? 6 : 4 }).map((_, index) => (
               <div
@@ -357,11 +368,18 @@ export function AppLayout({ children }: AppLayoutProps) {
               <Link
                 key={item.href}
                 to={item.href}
+                title={!sidebarOpen ? item.label : undefined}
+                aria-label={item.label}
                 onClick={() => setMobileMenuOpen(false)}
                 className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-md transition-colors",
+                  "flex items-center rounded-md transition-colors",
+                  sidebarOpen
+                    ? "gap-3 px-3 py-2.5"
+                    : "justify-center px-2 py-2.5",
                   isActive
-                    ? "bg-amber/10 text-amber-dark border-l-2 border-amber -ml-0.5 pl-[calc(0.75rem+2px)]"
+                    ? sidebarOpen
+                      ? "bg-amber/10 text-amber-dark border-l-2 border-amber -ml-0.5 pl-[calc(0.75rem+2px)]"
+                      : "bg-amber/10 text-amber-dark"
                     : "text-muted-foreground hover:bg-secondary hover:text-foreground",
                 )}
               >
@@ -372,7 +390,7 @@ export function AppLayout({ children }: AppLayoutProps) {
                   )}
                 />
                 {sidebarOpen && (
-                  <span className="text-sm font-medium">{item.label}</span>
+                  <span className="text-sm font-medium truncate">{item.label}</span>
                 )}
               </Link>
             );
