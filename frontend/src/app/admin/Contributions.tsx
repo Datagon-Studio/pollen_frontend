@@ -733,11 +733,10 @@ export default function Contributions() {
             </TabsTrigger>
           </TabsList>
 
-          <div className="flex flex-wrap gap-3">
-            {/* Fund Filter */}
+          <div className="flex flex-wrap items-center gap-2">
             <Select value={fundFilter} onValueChange={setFundFilter}>
-              <SelectTrigger className="w-[180px]">
-                <FolderOpen className="h-4 w-4 mr-2" />
+              <SelectTrigger className="h-9 w-[160px]">
+                <FolderOpen className="h-4 w-4 mr-2 shrink-0" />
                 <SelectValue placeholder={funds.length > 0 ? "Filter by fund" : "Loading funds..."} />
               </SelectTrigger>
               <SelectContent className="bg-card border-border">
@@ -755,69 +754,70 @@ export default function Contributions() {
               </SelectContent>
             </Select>
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
-                  <CalendarIcon className="h-4 w-4 mr-2" />
-                  {startDate ? format(startDate, "PPP") : "From date"}
+            <div className="flex items-center gap-1.5 rounded-md border border-input bg-background px-1">
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="h-8 px-2 font-normal text-muted-foreground hover:text-foreground"
+                  >
+                    <CalendarIcon className="h-3.5 w-3.5 mr-1.5 shrink-0" />
+                    {startDate ? format(startDate, "MMM d, yyyy") : "From"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={startDate}
+                    onSelect={(date) => setStartDate(date ? startOfDay(date) : undefined)}
+                    initialFocus
+                    className="p-3 pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+              <span className="text-xs text-muted-foreground">–</span>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    className="h-8 px-2 font-normal text-muted-foreground hover:text-foreground"
+                  >
+                    {endDate ? format(endDate, "MMM d, yyyy") : "To"}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={endDate}
+                    onSelect={(date) => setEndDate(date ? startOfDay(date) : undefined)}
+                    initialFocus
+                    className="p-3 pointer-events-auto"
+                  />
+                </PopoverContent>
+              </Popover>
+              {(startDate || endDate) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setStartDate(undefined);
+                    setEndDate(undefined);
+                  }}
+                  className="h-7 w-7 p-0 text-muted-foreground"
+                  aria-label="Clear date range"
+                >
+                  <X className="h-3.5 w-3.5" />
                 </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
-                <Calendar
-                  mode="single"
-                  selected={startDate}
-                  onSelect={(date) => setStartDate(date ? startOfDay(date) : undefined)}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            {startDate && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setStartDate(undefined)}
-                className="h-9 w-9 p-0"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
+              )}
+            </div>
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[180px] justify-start text-left font-normal">
-                  <CalendarIcon className="h-4 w-4 mr-2" />
-                  {endDate ? format(endDate, "PPP") : "To date"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0 bg-card border-border" align="start">
-                <Calendar
-                  mode="single"
-                  selected={endDate}
-                  onSelect={(date) => setEndDate(date ? startOfDay(date) : undefined)}
-                  initialFocus
-                  className="p-3 pointer-events-auto"
-                />
-              </PopoverContent>
-            </Popover>
-            {endDate && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setEndDate(undefined)}
-                className="h-9 w-9 p-0"
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-
-            <div className="relative w-full sm:w-64">
+            <div className="relative w-[200px] sm:w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="Search contributions..."
+                placeholder="Search..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
+                className="h-9 pl-9"
               />
             </div>
           </div>
