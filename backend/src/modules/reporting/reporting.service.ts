@@ -3,7 +3,49 @@ import { supabase } from '../../shared/supabase/client.js';
 export interface MonthlyData {
   month: string;
   contributions: number;
-  expenses: number;
+  settlements: number;
+}
+
+type SettlementOutflow = { amount: number; date: string };
+
+async function listSettlementOutflows(
+  accountId: string,
+  window?: ReportWindow
+): Promise<SettlementOutflow[]> {
+  let fundQuery = supabase
+    .from('fund_settlements')
+    .select('amount, settlement_date')
+    .eq('account_id', accountId)
+    .eq('status', 'successful')
+    .eq('is_archived', false);
+  let requestQuery = supabase
+    .from('settlement_requests')
+    .select('amount, disbursed_at, created_at')
+    .eq('account_id', accountId)
+    .eq('status', 'disbursed');
+
+  if (window) {
+    fundQuery = fundQuery
+      .gte('settlement_date', window.startIso)
+      .lte('settlement_date', window.endIso);
+    requestQuery = requestQuery
+      .gte('disbursed_at', window.startIso)
+      .lte('disbursed_at', window.endIso);
+  }
+
+  const [fundResult, requestResult] = await Promise.all([fundQuery, requestQuery]);
+
+  const fromFunds: SettlementOutflow[] = (fundResult.data || []).map((row) => ({
+    amount: Number(row.amount) || 0,
+    date: String(row.settlement_date),
+  }));
+
+  const fromRequests: SettlementOutflow[] = (requestResult.data || []).map((row) => ({
+    amount: Number(row.amount) || 0,
+    date: String(row.disbursed_at || row.created_at),
+  }));
+
+  return [...fromFunds, ...fromRequests];
 }
 
 export interface FundBreakdown {
@@ -116,15 +158,12 @@ export const reportingService = {
     const now = new Date();
 
     // Parallelize all database queries for better performance
-    const [contributionsResult, expensesResult, fundsResult, membersResult] = await Promise.all([
+    const [contributionsResult, settlements, fundsResult, membersResult] = await Promise.all([
       supabase
         .from('contributions')
         .select('amount, status, created_at, date_received')
         .eq('account_id', accountId),
-      supabase
-        .from('expenses')
-        .select('amount')
-        .eq('account_id', accountId),
+      listSettlementOutflows(accountId),
       supabase
         .from('funds')
         .select('is_active')
@@ -136,7 +175,6 @@ export const reportingService = {
     ]);
 
     const contributions = contributionsResult.data || [];
-    const expenses = expensesResult.data || [];
     const funds = fundsResult.data || [];
     const members = membersResult.data || [];
 
@@ -151,10 +189,10 @@ export const reportingService = {
     const newMembers = members.filter(m => isInCalendarMonth(m.created_at, now));
 
     const totalContributions = confirmedContributions.reduce((sum, c) => sum + c.amount, 0);
-    const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+    const totalSettlements = settlements.reduce((sum, row) => sum + row.amount, 0);
 
     return {
-      totalBalance: totalContributions - totalExpenses,
+      totalBalance: totalContributions - totalSettlements,
       thisMonth: monthContributions.reduce((sum, c) => sum + c.amount, 0),
       monthContributions: monthContributions.length,
       pending: pendingContributions.reduce((sum, c) => sum + c.amount, 0),
@@ -169,7 +207,7 @@ export const reportingService = {
   async getMonthlyOverview(accountId: string, months = 6, window?: ReportWindow): Promise<MonthlyData[]> {
     const range = resolveWindow(window, months);
 
-    const [{ data: contributions }, { data: expenses }] = await Promise.all([
+    const [{ data: contributions }, settlements] = await Promise.all([
       supabase
         .from('contributions')
         .select('amount, date_received')
@@ -177,18 +215,13 @@ export const reportingService = {
         .eq('status', 'confirmed')
         .gte('date_received', range.startIso)
         .lte('date_received', range.endIso),
-      supabase
-        .from('expenses')
-        .select('amount, date')
-        .eq('account_id', accountId)
-        .gte('date', range.startIso)
-        .lte('date', range.endIso),
+      listSettlementOutflows(accountId, range),
     ]);
 
     const slots = monthSlots(range);
-    const totals: Record<string, { contributions: number; expenses: number }> = {};
+    const totals: Record<string, { contributions: number; settlements: number }> = {};
     for (const slot of slots) {
-      totals[slot.key] = { contributions: 0, expenses: 0 };
+      totals[slot.key] = { contributions: 0, settlements: 0 };
     }
 
     for (const row of contributions || []) {
@@ -199,18 +232,18 @@ export const reportingService = {
       if (totals[key]) totals[key].contributions += row.amount;
     }
 
-    for (const row of expenses || []) {
+    for (const row of settlements) {
       if (!matchesMonthYear(row.date, range)) continue;
       const parts = utcParts(row.date);
       if (!parts) continue;
       const key = `${parts.year}-${String(parts.month).padStart(2, '0')}`;
-      if (totals[key]) totals[key].expenses += row.amount;
+      if (totals[key]) totals[key].settlements += row.amount;
     }
 
     return slots.map((slot) => ({
       month: slot.label,
       contributions: totals[slot.key].contributions,
-      expenses: totals[slot.key].expenses,
+      settlements: totals[slot.key].settlements,
     }));
   },
 
@@ -342,7 +375,7 @@ export const reportingService = {
 
   async getNetPosition(accountId: string, window?: ReportWindow): Promise<{
     totalContributions: number;
-    totalExpenses: number;
+    totalSettlements: number;
     netPosition: number;
     trend: number;
   }> {
@@ -351,41 +384,34 @@ export const reportingService = {
       .select('amount, date_received')
       .eq('account_id', accountId)
       .eq('status', 'confirmed');
-    let expenseQuery = supabase
-      .from('expenses')
-      .select('amount, date')
-      .eq('account_id', accountId);
 
     if (window) {
       contributionQuery = contributionQuery
         .gte('date_received', window.startIso)
         .lte('date_received', window.endIso);
-      expenseQuery = expenseQuery
-        .gte('date', window.startIso)
-        .lte('date', window.endIso);
     }
 
-    const [{ data: contributions }, { data: expenses }] = await Promise.all([
+    const [{ data: contributions }, settlements] = await Promise.all([
       contributionQuery,
-      expenseQuery,
+      listSettlementOutflows(accountId, window),
     ]);
 
     const totalContributions = (contributions || []).reduce((sum, c) => {
       if (window && !matchesMonthYear(c.date_received, window)) return sum;
       return sum + c.amount;
     }, 0);
-    const totalExpenses = (expenses || []).reduce((sum, e) => {
-      if (window && !matchesMonthYear(e.date, window)) return sum;
-      return sum + e.amount;
+    const totalSettlements = settlements.reduce((sum, row) => {
+      if (window && !matchesMonthYear(row.date, window)) return sum;
+      return sum + row.amount;
     }, 0);
-    const netPosition = totalContributions - totalExpenses;
+    const netPosition = totalContributions - totalSettlements;
 
     // Calculate trend (simplified - would need historical data for accurate trend)
     const trend = netPosition > 0 ? 12 : netPosition < 0 ? -8 : 0;
 
     return {
       totalContributions,
-      totalExpenses,
+      totalSettlements,
       netPosition,
       trend,
     };

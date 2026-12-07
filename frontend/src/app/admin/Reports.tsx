@@ -455,13 +455,14 @@ export default function Reports() {
   }, [account?.account_id, applied, toast]);
 
   const totalContributions = monthlyData.reduce((sum, d) => sum + d.contributions, 0);
-  const totalExpenses = monthlyData.reduce((sum, d) => sum + d.expenses, 0);
-  const netPos = netPosition?.netPosition ?? (totalContributions - totalExpenses);
+  const totalSettlements = monthlyData.reduce((sum, d) => sum + d.settlements, 0);
+  const netPos = netPosition?.netPosition ?? (totalContributions - totalSettlements);
   const paystackAmount = paymentChannels?.paystack.amount ?? 0;
   const manualAmount = paymentChannels?.manual.amount ?? 0;
   const paystackCount = paymentChannels?.paystack.count ?? 0;
   const manualCount = paymentChannels?.manual.count ?? 0;
-  const activityTotal = (netPosition?.totalContributions ?? 0) + (netPosition?.totalExpenses ?? 0);
+  const activityTotal =
+    (netPosition?.totalContributions ?? 0) + (netPosition?.totalSettlements ?? 0);
   const denseAxis = monthlyData.length > 8;
 
   const formatMoney = (amount: number) =>
@@ -511,13 +512,13 @@ export default function Reports() {
             )}
           </div>
           <div className="bg-card border border-border rounded-lg p-5 border-t-2 border-t-charcoal">
-            <p className="text-sm text-muted-foreground">Total Expenses</p>
+            <p className="text-sm text-muted-foreground">Total Settlements</p>
             <p className="text-2xl font-semibold text-foreground">
-              {formatMoney(totalExpenses)}
+              {formatMoney(totalSettlements)}
             </p>
             {netPosition && activityTotal > 0 && (
               <p className="text-xs text-muted-foreground mt-1">
-                {((netPosition.totalExpenses / activityTotal) * 100).toFixed(1)}% of total
+                {((netPosition.totalSettlements / activityTotal) * 100).toFixed(1)}% of total
               </p>
             )}
           </div>
@@ -579,8 +580,18 @@ export default function Reports() {
                           borderRadius: "0.5rem",
                         }}
                       />
-                      <Bar dataKey="contributions" fill="hsl(38, 95%, 55%)" radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="expenses" fill="hsl(220, 15%, 35%)" radius={[4, 4, 0, 0]} />
+                      <Bar
+                        dataKey="contributions"
+                        name="Contributions"
+                        fill="hsl(38, 95%, 55%)"
+                        radius={[4, 4, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="settlements"
+                        name="Settlements"
+                        fill="hsl(220, 15%, 35%)"
+                        radius={[4, 4, 0, 0]}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -591,7 +602,7 @@ export default function Reports() {
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="h-3 w-3 rounded bg-charcoal-light" />
-                    <span className="text-sm text-muted-foreground">Expenses</span>
+                    <span className="text-sm text-muted-foreground">Settlements</span>
                   </div>
                 </div>
               </>
