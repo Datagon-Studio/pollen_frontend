@@ -14,6 +14,7 @@ import { accountService } from '../account/account.service.js';
 import { userRepository } from '../user/user.repository.js';
 import { supabase } from '../../shared/supabase/client.js';
 import { postmarkService } from '../../shared/services/postmark.service.js';
+import { renderBrandedEmail } from '../../shared/utils/email-html.js';
 
 export class ConfigController {
   /**
@@ -242,12 +243,21 @@ export class ConfigController {
         return;
       }
 
-      // Send test email
+      const { html, text } = renderBrandedEmail({
+        preheader: 'Your Pollean email is configured correctly.',
+        title: 'Email is working',
+        greeting: 'there',
+        paragraphs: [
+          'This is a test message from Pollean. Your email settings are configured correctly.',
+        ],
+        footerNote: 'You received this because an admin sent a test email from Settings.',
+      });
+
       const result = await postmarkService.sendEmail(
         to,
         'Hello from Pollean',
-        '<strong>Hello</strong> from Pollean. Your email is configured correctly!',
-        'Hello from Pollean! Your email is configured correctly.',
+        html,
+        text,
         'test-email'
       );
 

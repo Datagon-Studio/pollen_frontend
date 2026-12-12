@@ -3,6 +3,7 @@ import { env } from '../../env.js';
 import { auditService } from '../../shared/services/audit.service.js';
 import { postmarkService } from '../../shared/services/postmark.service.js';
 import { getAdminFrontendUrl, getFrontendUrl } from '../../shared/utils/frontend-url.js';
+import { escapeHtml, renderBrandedEmail } from '../../shared/utils/email-html.js';
 import { fundRepository } from '../fund/fund.repository.js';
 import { fundSettlementService } from '../fund-settlement/fund-settlement.service.js';
 import { feeService } from '../payment/fee.service.js';
@@ -183,35 +184,46 @@ async function notifyCreated(view: SettlementRequestView): Promise<void> {
       ? view.destination_bank_name || 'Bank'
       : view.destination_provider || 'Mobile money';
   const subject = `Settlement request: ${view.account_name} · ${view.fund_name}`;
-  const textFor = (link: string) =>
-    [
-      `${view.requester_name || view.requester_email || 'A group manager'} requested a settlement.`,
-      `Account: ${view.account_name}`,
-      `Fund: ${view.fund_name}`,
-      `Amount: GHS ${view.amount.toFixed(2)}`,
-      `Destination: ${destination}`,
-      `Open: ${link}`,
-    ].join('\n');
+  const emailFor = (link: string) =>
+    renderBrandedEmail({
+      preheader: `Settlement request of GHS ${view.amount.toFixed(2)} for ${view.fund_name}.`,
+      title: 'Settlement request received',
+      greeting: view.requester_name || 'there',
+      paragraphs: [
+        `${escapeHtml(view.requester_name || view.requester_email || 'A group manager')} requested a settlement.`,
+      ],
+      highlight: { label: 'Amount requested', value: `GHS ${view.amount.toFixed(2)}` },
+      details: [
+        { label: 'Account', value: escapeHtml(view.account_name) },
+        { label: 'Fund', value: escapeHtml(view.fund_name) },
+        { label: 'Destination', value: escapeHtml(destination) },
+      ],
+      ctaLabel: 'Open settlement',
+      ctaUrl: link,
+      footerNote: 'You are receiving this because you manage or review settlements for this group.',
+    });
 
   const sends: Array<Promise<unknown>> = [];
   if (view.requester_email) {
+    const { html, text } = emailFor(managerLink);
     sends.push(
       postmarkService.sendEmail(
         view.requester_email,
         subject,
-        `<p>${textFor(managerLink).replace(/\n/g, '<br>')}</p>`,
-        textFor(managerLink),
+        html,
+        text,
         'settlement-request-created'
       )
     );
   }
   if (env.OPS_SETTLEMENT_EMAIL) {
+    const { html, text } = emailFor(opsLink);
     sends.push(
       postmarkService.sendEmail(
         env.OPS_SETTLEMENT_EMAIL,
         subject,
-        `<p>${textFor(opsLink).replace(/\n/g, '<br>')}</p>`,
-        textFor(opsLink),
+        html,
+        text,
         'settlement-request-created'
       )
     );

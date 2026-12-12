@@ -873,40 +873,23 @@ export class MemberService {
 
     // Send email via Postmark
     const emailSubject = 'Verify Your Email - Pollean';
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .button { display: inline-block; padding: 12px 24px; background-color: #f59e0b; color: white; text-decoration: none; border-radius: 5px; margin: 20px 0; }
-          .footer { margin-top: 30px; font-size: 12px; color: #666; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <h2>Verify Your Email Address</h2>
-          <p>Hello ${member.full_name},</p>
-          <p>Thank you for joining! Please verify your email address by clicking the button below:</p>
-          <a href="${verificationUrl}" class="button">Verify Email</a>
-          <p>Or copy and paste this link into your browser:</p>
-          <p style="word-break: break-all; color: #666;">${verificationUrl}</p>
-          <p>This link will expire in 24 hours.</p>
-          <div class="footer">
-            <p>If you didn't request this verification email, you can safely ignore it.</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    const { html: emailBody, text: plainText } = renderBrandedEmail({
+      preheader: 'Verify your email address for Pollean.',
+      title: 'Verify your email address',
+      greeting: member.full_name || 'there',
+      paragraphs: [
+        'Thank you for joining. Please confirm your email address to finish setting up your access.',
+      ],
+      ctaLabel: 'Verify email',
+      ctaUrl: verificationUrl,
+      footerNote: 'This link expires in 24 hours. If you did not request this, you can ignore this email.',
+    });
 
     const result = await postmarkService.sendEmail(
       member.email,
       emailSubject,
       emailBody,
-      `Hello ${member.full_name},\n\nThank you for joining! Please verify your email address by clicking this link:\n\n${verificationUrl}\n\nThis link will expire in 24 hours.\n\nIf you didn't request this verification email, you can safely ignore it.`,
+      plainText,
       'email-verification'
     );
 

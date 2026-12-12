@@ -16,6 +16,7 @@ import { accountRepository } from '../account/account.repository.js';
 import { LoginAccessError, loginMessages, otpFailureMessage } from '../../shared/login-access.js';
 import { postmarkService } from '../../shared/services/postmark.service.js';
 import { otpRepository } from '../otp/otp.repository.js';
+import { renderBrandedEmail } from '../../shared/utils/email-html.js';
 import { env } from '../../env.js';
 import crypto from 'crypto';
 
@@ -596,39 +597,20 @@ memberRoutesWithAuth.post('/register-email-otp/send', async (req: Request, res: 
 
     // Send OTP via email
     const emailSubject = 'Your Pollean Verification Code';
-    const emailBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <style>
-          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .otp-code { font-size: 32px; font-weight: bold; color: #f59e0b; text-align: center; padding: 20px; background-color: #fef3c7; border-radius: 8px; margin: 20px 0; }
-          .footer { margin-top: 30px; font-size: 12px; color: #666; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <h2>Email Verification Code</h2>
-          <p>Hello,</p>
-          <p>Your verification code for Pollean is:</p>
-          <div class="otp-code">${otpCode}</div>
-          <p>This code will expire in 5 minutes.</p>
-          <p>If you didn't request this code, please ignore this email.</p>
-          <div class="footer">
-            <p>Best regards,<br>The Pollean Team</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
+    const { html: emailBody, text: plainText } = renderBrandedEmail({
+      preheader: `Your Pollean verification code is ${otpCode}.`,
+      title: 'Your verification code',
+      greeting: 'there',
+      paragraphs: ['Use this code to continue on Pollean. It expires in 5 minutes.'],
+      highlight: { label: 'Verification code', value: otpCode },
+      footerNote: "If you didn't request this code, you can ignore this email.",
+    });
 
     const result = await postmarkService.sendEmail(
       email.trim(),
       emailSubject,
       emailBody,
-      `Your Pollean verification code is ${otpCode}. This code will expire in 5 minutes.`,
+      plainText,
       'email-otp'
     );
 

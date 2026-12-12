@@ -9,6 +9,7 @@ import { arkeselService } from '../../shared/services/arkesel.service.js';
 import { memberService } from '../member/member.service.js';
 import { memberSuspensionService } from '../member/member-suspension.service.js';
 import { loginMessages } from '../../shared/login-access.js';
+import { escapeHtml, renderBrandedEmail } from '../../shared/utils/email-html.js';
 
 type ContributionSmsRecipient = {
   phone: string;
@@ -101,67 +102,31 @@ async function sendContributionConfirmationEmail(contribution: Contribution): Pr
 
     const subject = `Contribution Confirmed - ${formattedAmount} - ${memberName}`;
 
-    // Use email template from config if available, otherwise use default
-    let htmlBody = '';
-    let textBody = '';
-
-    if (config?.email_template) {
-      // Use custom template with placeholders
-      htmlBody = config.email_template
-        .replace(/\{\{member_name\}\}/g, memberName)
-        .replace(/\{\{amount\}\}/g, formattedAmount)
-        .replace(/\{\{fund_name\}\}/g, fundName)
-        .replace(/\{\{payment_method\}\}/g, paymentMethod)
-        .replace(/\{\{transaction_date\}\}/g, formattedDate)
-        .replace(/\{\{recorded_by\}\}/g, recordedByInfo || 'N/A')
-        .replace(/\{\{account_name\}\}/g, accountName);
-      
-      textBody = htmlBody.replace(/<[^>]*>/g, ''); // Strip HTML tags for text version
-    } else {
-      // Default template
-      htmlBody = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        </head>
-        <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-          <h2 style="color: #2563eb;">Contribution Confirmed</h2>
-          <p>Hello,</p>
-          <p>A contribution has been confirmed for <strong>${accountName}</strong>:</p>
-          <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-            <p style="margin: 5px 0;"><strong>Contributor Name:</strong> ${memberName}</p>
-            <p style="margin: 5px 0;"><strong>Amount:</strong> ${formattedAmount}</p>
-            <p style="margin: 5px 0;"><strong>Fund:</strong> ${fundName}</p>
-            <p style="margin: 5px 0;"><strong>Mode of Payment:</strong> ${paymentMethod}</p>
-            <p style="margin: 5px 0;"><strong>Transaction Date:</strong> ${formattedDate}</p>
-            ${contribution.channel === 'offline' && recordedByInfo ? `<p style="margin: 5px 0;"><strong>Recorded By:</strong> ${recordedByInfo}</p>` : ''}
-            ${contribution.channel === 'online' ? `<p style="margin: 5px 0;"><strong>Payment Mode:</strong> ${recordedByInfo}</p>` : ''}
-            ${contribution.comment ? `<p style="margin: 5px 0;"><strong>Comment:</strong> ${contribution.comment}</p>` : ''}
-          </div>
-          <p style="margin-top: 20px;">Thank you for using Pollean!</p>
-        </body>
-        </html>
-      `;
-
-      textBody = `
-Contribution Confirmed
-
-A contribution has been confirmed for ${accountName}:
-
-Contributor Name: ${memberName}
-Amount: ${formattedAmount}
-Fund: ${fundName}
-Mode of Payment: ${paymentMethod}
-Transaction Date: ${formattedDate}
-${contribution.channel === 'offline' && recordedByInfo ? `Recorded By: ${recordedByInfo}` : ''}
-${contribution.channel === 'online' ? `Payment Mode: ${recordedByInfo}` : ''}
-${contribution.comment ? `Comment: ${contribution.comment}` : ''}
-
-Thank you for using Pollean!
-      `.trim();
+    const details = [
+      { label: 'Contributor', value: escapeHtml(memberName) },
+      { label: 'Amount', value: escapeHtml(formattedAmount) },
+      { label: 'Fund', value: escapeHtml(fundName) },
+      { label: 'Payment method', value: escapeHtml(paymentMethod) },
+      { label: 'Date', value: escapeHtml(formattedDate) },
+    ];
+    if (contribution.channel === 'offline' && recordedByInfo) {
+      details.push({ label: 'Recorded by', value: escapeHtml(recordedByInfo) });
     }
+    if (contribution.comment) {
+      details.push({ label: 'Comment', value: escapeHtml(contribution.comment) });
+    }
+
+    const { html: htmlBody, text: textBody } = renderBrandedEmail({
+      preheader: `${formattedAmount} contribution confirmed for ${accountName}.`,
+      title: 'Contribution confirmed',
+      greeting: 'there',
+      paragraphs: [
+        `A contribution has been confirmed for <strong>${escapeHtml(accountName)}</strong>.`,
+      ],
+      highlight: { label: 'Amount received', value: formattedAmount },
+      details,
+      footerNote: 'You are receiving this because you are an admin for this group.',
+    });
 
     const recipients = admins
       .map((admin) => admin.email?.trim())
@@ -259,50 +224,30 @@ async function sendContributorReceiptEmail(
     const reference = contribution.payment_reference || '—';
 
     const subject = `Payment receipt - ${formattedAmount} to ${fundName}`;
-    const htmlBody = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      </head>
-      <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-        <h2 style="color: #2563eb;">Payment received</h2>
-        <p>Hi ${contributorName},</p>
-        <p>We've received your contribution to <strong>${accountName}</strong>.</p>
-        <div style="background-color: #f3f4f6; padding: 15px; border-radius: 8px; margin: 20px 0;">
-          <p style="margin: 5px 0;"><strong>Amount:</strong> ${formattedAmount}</p>
-          <p style="margin: 5px 0;"><strong>Fund:</strong> ${fundName}</p>
-          <p style="margin: 5px 0;"><strong>Payment method:</strong> ${paymentMethod}</p>
-          <p style="margin: 5px 0;"><strong>Date:</strong> ${formattedDate}</p>
-          <p style="margin: 5px 0;"><strong>Reference:</strong> ${reference}</p>
-          ${contribution.comment ? `<p style="margin: 5px 0;"><strong>Note:</strong> ${contribution.comment}</p>` : ''}
-        </div>
-        <p>Track your giving here: <a href="${groupPageUrl}">${groupPageUrl}</a></p>
-        <p style="margin-top: 20px;">Thank you!<br/>${accountName}<br/><span style="color:#6b7280;">Powered by Pollean</span></p>
-      </body>
-      </html>
-    `;
-    const textBody = `
-Payment received
+    const receiptDetails = [
+      { label: 'Fund', value: escapeHtml(fundName) },
+      { label: 'Payment method', value: escapeHtml(paymentMethod) },
+      { label: 'Date', value: escapeHtml(formattedDate) },
+      { label: 'Reference', value: escapeHtml(reference) },
+    ];
+    if (contribution.comment) {
+      receiptDetails.push({ label: 'Note', value: escapeHtml(contribution.comment) });
+    }
 
-Hi ${contributorName},
-
-We've received your contribution to ${accountName}.
-
-Amount: ${formattedAmount}
-Fund: ${fundName}
-Payment method: ${paymentMethod}
-Date: ${formattedDate}
-Reference: ${reference}
-${contribution.comment ? `Note: ${contribution.comment}` : ''}
-
-Track your giving here: ${groupPageUrl}
-
-Thank you!
-${accountName}
-Powered by Pollean
-    `.trim();
+    const { html: htmlBody, text: textBody } = renderBrandedEmail({
+      preheader: `Payment received: ${formattedAmount} to ${fundName}.`,
+      title: 'Payment received',
+      greeting: contributorName,
+      paragraphs: [
+        `We've received your contribution to <strong>${escapeHtml(accountName)}</strong>.`,
+        'Keep this email as your receipt.',
+      ],
+      highlight: { label: 'Amount paid', value: formattedAmount },
+      details: receiptDetails,
+      ctaLabel: 'Track your giving',
+      ctaUrl: groupPageUrl,
+      footerNote: `Thank you for giving to ${accountName}.`,
+    });
 
     const result = await postmarkService.sendEmail(
       to,
